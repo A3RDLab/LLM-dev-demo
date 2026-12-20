@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>苏州家宽报障分流 · FDE 实训</title>
+<style>
+* {box-sizing:border-box}
+:root {--ink:#102d47; --muted:#516a80; --line:#d7e3eb; --blue:#1255be; --gap:clamp(18px,2vw,32px)}
+body {margin:0; background:#f2f6f9; color:var(--ink); font:clamp(16px,1.25vw,21px)/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main {width:min(94%,1480px); margin:0 auto; padding:var(--gap) 0}
+h1,h2,p {margin:0}
+h1 {font-size:1.62em; letter-spacing:.02em}
+h2 {font-size:1.22em}
+small,.hint,footer {font-size:.88em; color:var(--muted)}
+.row {display:flex; align-items:center; justify-content:space-between; gap:.75em; flex-wrap:wrap}
+.brand {display:flex; align-items:center; gap:.8em}
+.mark {width:2.7em; height:2.7em; background:#0e375b; border-radius:14px; padding:7px}
+button,select {font:inherit; color:inherit; background:white; border:1px solid #bfd0df; border-radius:10px; padding:.55em .9em; cursor:pointer; font-weight:600}
+button:enabled:hover,select:hover,button:focus-visible,select:focus-visible {border-color:var(--blue); color:var(--blue); background:#eef5ff}
+button:disabled {color:#6b7e8d; background:#f5f8fa; cursor:default; border-color:#e2e9ef}
+button.primary {background:var(--blue); color:white; border-color:var(--blue)}
+button.primary:hover {color:white; background:#0b4094}
+.grid {display:grid; grid-template-columns:1fr 1.1fr; gap:1em; margin:1.25em 0 1em}
+section {background:white; padding:var(--gap); border:1px solid var(--line); border-radius:18px}
+.call {background:#102f4f; color:white; border:none; display:flex; flex-direction:column}
+.call .row {padding-bottom:1em; border-bottom:1px solid #ffffff30; color:#b6d7ec}
+.call h2 {color:white}
+#lines {display:grid; align-content:space-evenly; gap:1em; padding-top:1.1em; flex:1}
+.line {display:flex; gap:.9em; font-size:1.12em}
+.line b {color:#6ae4d1; flex:none}
+.seat,.seat b {color:#b6d7ec}
+#checks {display:grid; margin-top:.7em}
+.check {border-top:1px solid var(--line); padding:.95em 0; display:flex; gap:.9em; align-items:center}
+.check:last-child {padding-bottom:0}
+.check div {flex:1; min-width:0}
+.check strong {font-size:1.06em}
+.check p {font-size:.94em; color:var(--muted); overflow-wrap:anywhere; white-space:pre-line}
+.check button {padding:.4em .85em; font-size:.94em}
+.check button:enabled {color:var(--blue); border-color:#a7c7f8}
+.check button.done {color:#096a59; background:#eaf8f3; border-color:transparent}
+#options {display:grid; grid-template-columns:repeat(5,1fr); gap:.7em; margin-top:1em}
+#options button {padding:1em .5em}
+#options b {font:600 .95em monospace; margin-right:.65em; color:var(--blue)}
+#options button:disabled b {color:inherit}
+#review {scroll-margin:1em}
+#verdict {color:#007060}
+#verdict.revise {color:#9b490d}
+#reason {margin:.6em 0; font-size:1.1em}
+summary {cursor:pointer; color:var(--blue); font-weight:600}
+#rule {white-space:pre-line; padding:1em; margin:.5em 0; background:#f2f7fc; border-radius:12px}
+#history {border-top:1px solid var(--line); margin-top:1em; padding-top:1em}
+#history p {margin-top:.4em}
+footer {text-align:center; margin-top:1.15em}
+@media (max-width:920px) {
+  .grid {grid-template-columns:1fr}
+  #options {grid-template-columns:repeat(2,1fr)}
+  #options button {padding:.75em .4em}
+  .line {font-size:1em}
+  header.row,nav.row {width:100%}
+  #hint {width:100%}
+}
+@media (max-width:480px) {
+  main {width:94%}
+  h1 {font-size:1.35em}
+  .call .row,.row {gap:.45em}
+  nav button,nav select {padding:.55em .5em}
+  .check {align-items:flex-start; gap:.4em}
+  #options {grid-template-columns:1fr}
+  #options button {text-align:left; padding-left:1.1em}
+}
+</style>
+</head>
+<body>
+<main>
+<header class="row">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" fill="none" stroke="#62e3d2" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+      <path d="M3 12Q16 0 29 12 M8 17Q16 9 24 17 M13 22Q16 19 19 22"/><circle cx="16" cy="27" r="1" fill="#62e3d2"/>
+    </svg>
+    <div><small>FDE 实训 　/　 苏州</small><h1>家宽报障分流</h1></div>
+  </div>
+  <nav class="row" aria-label="案例切换">
+    <label>案例 <select id="picker" aria-label="选择报障编号"></select></label>
+    <span id="count" class="hint"></span>
+    <button id="skip">下一案 →</button>
+  </nav>
+</header>
+
+<div class="grid">
+  <section class="call"><div class="row"><h2 id="channel">受理记录</h2><time id="time"></time></div>
+    <div id="lines">请在仓库根目录运行 python -m telecom_demo，再打开 output 目录下生成的 classroom.html。</div>
+  </section>
+  <section><div class="row"><h2>核对证据</h2><small>以受理时刻为准</small></div>
+    <div id="checks" aria-live="polite"></div>
+  </section>
+</div>
+<section id="quiz">
+  <div class="row"><h2>下一步怎么处理？</h2><span class="hint" id="hint" aria-live="polite"></span></div>
+  <div id="options"></div>
+</section>
+<section id="review" hidden tabindex="-1" aria-live="polite">
+  <div class="row">
+    <h2 id="verdict"></h2>
+    <div class="row"><button id="retry">重练本案</button><button id="next" class="primary">下一案 →</button></div>
+  </div>
+  <p id="reason"></p>
+  <details id="sop"><summary id="title"></summary><p id="rule"></p></details>
+  <div id="history"></div>
+</section>
+<footer>离线课堂模拟 · 案例和受理规则均为教学设计 · 不连接现网，不执行派单</footer>
+</main>
+<script type="application/json" id="cases">__TELECOM_DATA__</script>
+<script>
+const $ = id => document.getElementById(id);
+const source = $('cases').textContent.trim();
+const cases = source.startsWith('[') ? JSON.parse(source) : [];
+const actions = {
+  MANUAL:'转人工补核', GROUP_REVIEW:'请网络值班复核', FOLLOW_UP:'催办原单',
+  WIFI_GUIDE:'先排查家庭网络', FIELD_REVIEW:'转装维核查'
+};
+function add(parent, tag, text='', cls='') {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  el.className = cls;
+  parent.append(el);
+  return el;
+}
+function exercise(index) {
+  const {case: ticket, decision, callbacks, sop_text} = cases[index];
+  const {access, outage, open_orders} = decision.evidence;
+  $('picker').selectedIndex = index;
+  $('count').textContent = (index+1)+' / '+cases.length;
+  $('skip').textContent = $('next').textContent = index+1===cases.length ? '回到首案' : '下一案 →';
+  $('skip').onclick = $('next').onclick = () => exercise((index+1)%cases.length);
+  $('retry').onclick = () => exercise(index);
+  $('channel').textContent = ticket.channel+'记录';
+  $('time').textContent = ticket.received_at;
+  $('quiz').hidden = false;
+  $('review').hidden = true;
+  $('sop').open = false;
+  for (const id of ['lines','checks','options','history','rule','verdict','reason','title']) $(id).replaceChildren();
+  for (const line of ticket.transcript.split('\n')) {
+    const split = line.indexOf('：');
+    const p = add($('lines'), 'p', '', line.startsWith('坐席') ? 'line seat' : 'line');
+    add(p,'b',line.slice(0,split));
+    add(p,'span',line.slice(split+1));
+  }
+
+  function reveal(choice) {
+    $('quiz').hidden = true;
+    $('review').hidden = false;
+    const correct = choice===decision.action;
+    $('verdict').className = correct ? '' : 'revise';
+    $('verdict').textContent = (correct ? '判断一致' : '你选了「'+actions[choice]+'」')+' · 建议'+actions[decision.action];
+    $('reason').textContent = decision.reason;
+    $('title').textContent = '查看判断依据 · '+decision.sop;
+    $('rule').textContent = sop_text.replace(/^# /,'').replaceAll('**','').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1');
+    add($('history'),'strong','后续回访');
+    for (const entry of callbacks) {
+      add($('history'),'p',entry.contacted_at+'　'+entry.outcome+'　'+entry.note);
+    }
+    if (!callbacks.length) add($('history'),'p','本案例没有回访记录，无法据此判断是否恢复。');
+    $('review').focus({preventScroll:true});
+    $('review').scrollIntoView({block:'nearest'});
+  }
+
+  const options = Object.entries(actions).map(([key,label],i) => {
+    const button = add($('options'),'button');
+    add(button,'b','ABCDE'[i]);
+    button.append(label);
+    button.disabled = true;
+    button.onclick = () => reveal(key);
+    return button;
+  });
+  let remaining = access ? 3 : 1;
+  $('hint').textContent = '先查身份与接入，再核对其他证据。';
+  function check(title, hint, read, locked=true) {
+    const row = add($('checks'),'div','','check');
+    const body = add(row,'div');
+    add(body,'strong',title);
+    const detail = add(body,'p',hint);
+    const button = add(row,'button','查询');
+    button.setAttribute('aria-label','查询'+title);
+    button.disabled = locked;
+    button.onclick = () => {
+      detail.textContent = read();
+      button.disabled = true;
+      button.textContent = '已查';
+      button.className = 'done';
+      remaining--;
+      $('hint').textContent = remaining ? '还有 '+remaining+' 项证据待查。' : '请选择一项，查看建议与回访记录。';
+      if (!remaining) options.forEach(b => b.disabled=false);
+    };
+    return button;
+  }
+  check('身份与接入','核验状态、接入位置与 PON 端口', () => {
+    if (!access) {
+      for (const b of [port,orders]) b.textContent='受限';
+      return ticket.verified ? '身份已核验，未找到接入映射。' : '身份未核验，账户信息不可见。';
+    }
+    port.disabled = orders.disabled = false;
+    return '已核验 · '+access.account+' · '+access.district+' '+access.site+' · '+access.speed_mbps+' Mbps\n'+
+      'PON '+access.pon_id+'　ONU '+access.onu_id;
+  },false);
+  const port = check('同端口报障与告警','近 30 分钟报障统计、活动告警', () => {
+    const alarms = outage.active_alarms.map(a => a.alarm_id+' · '+a.alarm_type+' · '+a.raised_at.slice(11)+' 起');
+    return outage.from.slice(11)+' – '+outage.through.slice(11)+'　'+outage.calls+' 次报障 · '+outage.households+' 户（含本户）\n'+
+      (alarms.join('\n') || '无活动告警');
+  });
+  const orders = check('同户在途工单','已创建且尚未办结的维修单', () =>
+    open_orders.map(o => o.order_id+' · '+o.team+' · '+o.opened_at+' 创建').join('\n') || '无在途工单');
+  window.scrollTo(0,0);
+}
+cases.forEach(item => add($('picker'),'option',item.case.case_id));
+$('picker').onchange = e => exercise(e.target.selectedIndex);
+if (cases.length) exercise(0);
+</script>
+</body>
+</html>

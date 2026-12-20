@@ -1,5 +1,16 @@
 # Agent Harness 演示（DeepAgents + Agent Skills）
 
+## 苏州家宽课堂 · 交接班
+
+先在仓库根目录的公共环境运行第一条命令生成模拟审批材料，再在本项目独立环境运行第二条。两次都从仓库根目录启动。第二步使用已配置的模型，`execute_python` 可直接操作本机，本题只需读文件。
+
+```bash
+python -m telecom_demo.graph --case SZ-001 --review approve --handoff
+python function_call_and_agent_demo/agent_harness_demo/agent_harness_demo.py --task "若尚未安装，请用 install_skill 安装 skill_submissions/broadband-handoff。按该 Skill 读取 data/telecom/SZ-001.json，写一段包含回访进度的内部交接摘要。只在对话中回答，不运行代码。"
+```
+
+查看[技能正文](skill_submissions/broadband-handoff/SKILL.md)和[回访核对表](skill_submissions/broadband-handoff/references/callback.md)。对照本轮批准的 JSON，区分当时证据和事后确认。本题只看终端交接摘要，脚本末尾通用的销售报表产物提示可忽略。[回到专题手册](../../telecom_demo/README.md)
+
 ## 概述
 
 **Agent Harness（智能体外壳）** 指模型之外的那层运行时：系统提示词设计、工具编排与派发、上下文管理（截断/压缩）、错误恢复、权限控制。同一个模型套上不同的 harness，能力表现天差地别——Claude Code、Cursor、Pi 都是 harness 的产物。

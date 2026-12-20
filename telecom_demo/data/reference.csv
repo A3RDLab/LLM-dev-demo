@@ -1,0 +1,17 @@
+case_id,symptom,red_light,wired_ok,evidence,expected_action
+SZ-001,断网,1,0,电脑插网线也上不了网，光信号一直闪红灯,GROUP_REVIEW
+SZ-002,断网,1,,还是断网，光猫也亮红灯,FOLLOW_UP
+SZ-003,仅无线慢,0,1,有线正常，光猫没红灯，就卧室的 WiFi 慢,WIFI_GUIDE
+SZ-004,断网,,,他说断网了,MANUAL
+SZ-005,断网,1,,光猫有红灯，连电视也看不了,FIELD_REVIEW
+SZ-006,断网,,,今天又断网,MANUAL
+SZ-007,断网,1,,光信号亮红灯,FIELD_REVIEW
+SZ-008,断网,1,,家里电脑和手机都断网了,FIELD_REVIEW
+SZ-009,断网,1,,忽然上不了网了,GROUP_REVIEW
+SZ-010,断网,0,0,电脑掉线了，插网线也不行,FIELD_REVIEW
+SZ-011,断网,1,,我家也断网,GROUP_REVIEW
+SZ-012,断网,0,0,灯不红了，我这边还是没网,FOLLOW_UP
+SZ-013,未知,,,网络有点问题,FIELD_REVIEW
+SZ-014,断网,,,家里一台设备都上不了网,FIELD_REVIEW
+SZ-015,断网,,,网络断了，孩子上不了网课,FIELD_REVIEW
+SZ-016,断网,1,,还是断网，光猫亮红灯,FOLLOW_UP

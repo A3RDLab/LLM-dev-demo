@@ -70,9 +70,9 @@ model = ChatOpenAI(
 GRAY = "\033[90m"
 RESET = "\033[0m"
 
-# 启动诊断：打印实际生效的配置（Key 只显示长度和前缀，避免泄露）
+# 启动诊断：打印实际生效的配置（投屏时不展示密钥内容）
 print(f"{GRAY}[config] model={args.model} | base_url={args.base_url} | "
-      f"api_key={'未设置!' if not api_key else f'{api_key[:8]}...(长度{len(api_key)})'}{RESET}")
+      f"api_key={'未设置!' if not api_key else '已设置'}{RESET}")
 
 
 async def main():

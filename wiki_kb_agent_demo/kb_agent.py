@@ -15,6 +15,7 @@ LLM wiki 的消费范式不是向量检索，而是"LLM 自主导航"：
 用法：
     python kb_agent.py                          # 交互式对话
     python kb_agent.py --once "什么是 RAG？"    # 单轮提问
+    python kb_agent.py --telecom --offline --page SOP-02.md  # 离线观察一次工具调用
 """
 
 import argparse
@@ -37,6 +38,7 @@ DEFAULT_MODEL = os.getenv("CHAT_MODEL", "deepseek-ai/DeepSeek-V3")
 
 MAX_TOOL_ROUNDS = 10       # 导航式需要多轮探索，轮数放宽一些
 ENTRY_PAGE = "index.md"    # LLM wiki 约定的入口目录页
+TELECOM_KB = HERE.parent / "telecom_demo" / "kb"
 
 # 终端颜色：过程信息（工具调用轨迹）灰色，最终回答用终端默认色
 GRAY = "\033[90m"
@@ -220,29 +222,56 @@ def run_agent(client: OpenAI, model: str, handlers: dict, messages: list[dict]) 
 
 def main():
     parser = argparse.ArgumentParser(description="LLM Wiki 导航 Agent")
-    parser.add_argument("--kb-dir", default=str(HERE / "knowledge_base"), help="知识库目录")
-    parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
-    parser.add_argument("--api-key", default=None, help="对话模型 Key（默认取环境变量 API_KEY / SILICONFLOW_API_KEY）")
-    parser.add_argument("--once", default=None, help="单轮提问模式，直接传入问题")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--kb-dir", type=Path, default=HERE / "knowledge_base", help="知识库目录")
+    source.add_argument("--telecom", action="store_true", help="使用苏州家宽教学 SOP，与 RAG 实验共享文档")
+    parser.add_argument("--model")
+    parser.add_argument("--base-url", "--base_url")
+    parser.add_argument("--api-key", "--api_key", help="对话模型 Key（默认取环境变量 API_KEY / SILICONFLOW_API_KEY）")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--once", help="单轮提问模式，直接传入问题")
+    mode.add_argument("--offline", action="store_true", help="直接调用 read_page，不调用模型")
+    parser.add_argument("--page", help="离线读取的相对路径，默认 index.md")
     args = parser.parse_args()
+    if args.page and not args.offline:
+        parser.error("--page 仅供 --offline 读取原文")
+
+    kb_dir = TELECOM_KB if args.telecom else args.kb_dir
+    handlers = make_tool_handlers(kb_dir)
+    if args.offline:
+        page = args.page or ENTRY_PAGE
+        print(f"[离线工具] read_page({page!r})")
+        text = handlers["read_page"](page)
+        if text.startswith("错误："):
+            sys.exit(text)
+        print(text)
+        return
+
+    if not (kb_dir / ENTRY_PAGE).exists():
+        print(f"{GRAY}提示：知识库中没有 {ENTRY_PAGE}，模型将从 list_pages 开始探索{RESET}")
 
     api_key = args.api_key or os.getenv("API_KEY") or os.getenv("SILICONFLOW_API_KEY")
     if not api_key:
         sys.exit("错误：未找到对话模型 API Key，请设置 API_KEY（或 SILICONFLOW_API_KEY），或用 --api-key 传入")
 
-    kb_dir = Path(args.kb_dir)
-    if not (kb_dir / ENTRY_PAGE).exists():
-        print(f"{GRAY}提示：知识库中没有 {ENTRY_PAGE}，模型将从 list_pages 开始探索{RESET}")
-
-    client = OpenAI(api_key=api_key, base_url=args.base_url)
-    handlers = make_tool_handlers(kb_dir)
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    # 家宽实验沿用根目录对话模型配置，旧 Wiki 的独立默认配置保持不变。
+    if args.telecom:
+        model = args.model or os.getenv("MODEL") or "Pro/deepseek-ai/DeepSeek-V3"
+        base_url = args.base_url or os.getenv("API_BASE") or "https://api.siliconflow.cn/v1"
+    else:
+        model = args.model or DEFAULT_MODEL
+        base_url = args.base_url or DEFAULT_BASE_URL
+    client = OpenAI(api_key=api_key, base_url=base_url)
+    prompt = SYSTEM_PROMPT
+    if args.telecom:
+        prompt += """\n这是苏州家宽报障教学模拟。按目录顺序核对分流条件，引用实际读到的 SOP 编号。
+缺少用户、告警或工单证据时说明待查项。不得假设已查过业务系统、执行操作或承诺修复时间。"""
+    messages = [{"role": "system", "content": prompt}]
 
     if args.once:
         messages.append({"role": "user", "content": args.once})
         # 最终回答已在 run_agent 内流式打印，这里不再重复输出
-        run_agent(client, args.model, handlers, messages)
+        run_agent(client, model, handlers, messages)
         return
 
     print("进入对话（输入 exit 或回车退出）")
@@ -252,7 +281,7 @@ def main():
             break
         messages.append({"role": "user", "content": user_input})
         # 工具轮与最终回答均在 run_agent 内实时打印（回答为逐字流式）
-        run_agent(client, args.model, handlers, messages)
+        run_agent(client, model, handlers, messages)
 
 
 if __name__ == "__main__":

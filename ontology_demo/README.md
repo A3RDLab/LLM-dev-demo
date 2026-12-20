@@ -1,5 +1,27 @@
 # 本体与知识图谱实验
 
+## 苏州家宽选做实验 9A
+
+收到 `SZ-001`，值班人员想知道 H001 所在端口还挂了哪些接入终端。先在仓库根目录安装本实验的独立依赖，离线运行固定查询。
+
+```bash
+python -m pip install -r ontology_demo/requirements.txt
+python ontology_demo/ontology_demo.py --telecom
+```
+
+1. 从[接入台账](../telecom_demo/data/access.csv)跟随 H001 → 终端 → PON 端口，找到 `SIP-OLT01/1/7`。端口 `SIP-OLT01/1/8` 也有编号为 01 的终端，不能只按终端编号关联。
+2. 推理前，只有 H001 的终端显式标为 `AccessTerminal`，负责班组未知。推理后，[本体](telecom.ttl)声明的子类关系使同端口的 5 台 ONU 都能匹配。属性链 `onPort → portTeam` 推出每台终端的模拟负责班组为园区装维一组。课堂假设用受理时在途单 WO-501 的班组负责这一端口，仅用于演示推理。
+3. 对照工具取证结果。20:10 时，同端口近 30 分钟有 4 次已核验报障，去重后 3 户。**5 台接入终端、3 户已核验报障、实际受影响户数**是三个口径。图中只有接入关系和模拟班组，实际影响范围仍待核查。
+
+配置模型后可追加 `--llm` 讲解固定查询，或让模型自行生成 SPARQL。第二题需要报障记录，观察模型能否指出图中缺少的信息。
+
+```bash
+python ontology_demo/ontology_demo.py --telecom --query "H001 所在 PON 端口下共有多少台接入终端？"
+python ontology_demo/ontology_demo.py --telecom --query "H001 所在端口近 30 分钟有多少户报障？"
+```
+
+## 原版结算服务实验
+
 结算服务直接依赖哪些计算资源，各由哪个团队负责？这个实验用一份虚构的资源台账，演示如何把对「计算资源」和「负责关系」的定义写进本体，让同一条查询用上可推导的事实。
 
 ## 运行

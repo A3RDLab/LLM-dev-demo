@@ -1,0 +1,22 @@
+@prefix ex: <https://example.org/llm-dev-demo/telecom#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+# 只表示资源台账与模拟班组。未建模报障、告警、用户是否受影响。
+ex:Account a owl:Class .
+ex:AccessTerminal a owl:Class .
+ex:ONU a owl:Class ; rdfs:subClassOf ex:AccessTerminal .
+ex:Port a owl:Class .
+ex:Team a owl:Class .
+
+ex:hasTerminal a owl:ObjectProperty ;
+    rdfs:domain ex:Account .
+ex:onPort a owl:ObjectProperty ;
+    rdfs:range ex:Port .
+ex:portTeam a owl:ObjectProperty ;
+    rdfs:domain ex:Port ; rdfs:range ex:Team .
+
+# 教学假设：端口的模拟班组同时负责该端口下的接入终端。
+ex:managedBy a owl:ObjectProperty ;
+    rdfs:range ex:Team ;
+    owl:propertyChainAxiom ( ex:onPort ex:portTeam ) .

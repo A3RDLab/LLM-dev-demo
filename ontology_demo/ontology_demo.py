@@ -6,12 +6,13 @@ import argparse
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
 from owlrl import DeductiveClosure, OWLRL_Semantics
-from rdflib import RDFS, Graph
+from rdflib import RDF, RDFS, Graph, Literal, Namespace
 from rdflib.plugins.sparql.algebra import translateQuery, traverse
 from rdflib.plugins.sparql.parser import parseQuery
 from rdflib.plugins.sparql.parserutils import CompValue
@@ -36,11 +37,58 @@ WHERE {
 ORDER BY ?resource ?teamName
 """
 
+TELECOM_QUESTION = "H001 所在 PON 端口下有哪些接入终端，各由哪个模拟班组负责？"
+TELECOM_QUERY = """
+PREFIX ex: <https://example.org/llm-dev-demo/telecom#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 
-def query_resources(graph: Graph) -> list[dict[str, str | None]]:
+SELECT ?resourceName ?teamName WHERE {
+    ex:H001 ex:hasTerminal/ex:onPort ?port .
+    ?terminal ex:onPort ?port ;
+              a ex:AccessTerminal ;
+              rdfs:label ?resourceName .
+    OPTIONAL { ?terminal ex:managedBy/rdfs:label ?teamName . }
+}
+ORDER BY ?resourceName
+"""
+
+
+def add_telecom_assets(graph: Graph) -> None:
+    """用家宽实验的手工案例台账建图，保留其他端口作为查询对照。"""
+    if not __package__:  # 从子目录脚本启动时，允许导入仓库根目录下的共享模块
+        sys.path.insert(0, str(HERE.parent))
+    from telecom_demo.dataset import read_csv
+    from telecom_demo.domain import lookup_order
+
+    ex = Namespace("https://example.org/llm-dev-demo/telecom#")
+    for row in read_csv("access"):
+        account = ex[row["account"]]
+        port = ex["port_" + row["pon_id"].replace("/", "_")]
+        # ONU 编号只在同一端口下唯一。H001 与 H006 都有 01 号终端。
+        terminal = ex["onu_" + row["account"]]
+        graph.add((account, RDF.type, ex.Account))
+        graph.add((account, RDFS.label, Literal(row["account"])))
+        graph.add((account, ex.hasTerminal, terminal))
+        graph.add((terminal, RDF.type, ex.ONU))
+        graph.add((terminal, RDFS.label, Literal(f"{row['pon_id']} · ONU {row['onu_id']}")))
+        graph.add((terminal, ex.onPort, port))
+        graph.add((port, RDF.type, ex.Port))
+        graph.add((port, RDFS.label, Literal(row["pon_id"])))
+        if row["account"] == "H001":
+            # 首户已显式标注大类。其余终端的类别与班组需要推理。
+            graph.add((terminal, RDF.type, ex.AccessTerminal))
+            # 仅为教学，将 SZ-001 受理时的在途单班组作为该端口的模拟班组。
+            for order in lookup_order("SZ-001")["open_orders"]:
+                team = ex["team_" + order["order_id"]]
+                graph.add((team, RDF.type, ex.Team))
+                graph.add((team, RDFS.label, Literal(order["team"])))
+                graph.add((port, ex.portTeam, team))
+
+
+def query_resources(graph: Graph, query: str = QUERY) -> list[dict[str, str | None]]:
     return [
         {"资源": str(resource), "负责团队": str(team) if team is not None else None}
-        for resource, team in graph.query(QUERY)
+        for resource, team in graph.query(query)
     ]
 
 
@@ -132,19 +180,20 @@ def answer_question(client: OpenAI, model: str, question: str, ontology: str, gr
     )
 
 
-def compare_resources(graph: Graph) -> dict:
-    print(QUESTION)
-    before = query_resources(graph)
+def compare_resources(graph: Graph, question: str = QUESTION, query: str = QUERY) -> dict:
+    print(question)
+    before = query_resources(graph, query)
     print_results("推理前", before)
     DeductiveClosure(OWLRL_Semantics).expand(graph)
-    after = query_resources(graph)
+    after = query_resources(graph, query)
     print_results("推理后", after)
-    return {"问题": QUESTION, "推理前": before, "推理后": after}
+    return {"问题": question, "推理前": before, "推理后": after}
 
 
 def main() -> None:
     load_dotenv(HERE.parent / ".env")
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--telecom", action="store_true", help="切换到家宽报障 SZ-001 的接入台账")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--llm", action="store_true", help="用模型解释固定查询的推理前后结果")
     mode.add_argument("--query", metavar="问题", help="让模型根据本体生成 SPARQL 并回答问题")
@@ -161,14 +210,20 @@ def main() -> None:
         parser.error("调用模型时，请设置 API_KEY 和 MODEL，或传入 --api_key 和 --model。")
 
     graph = Graph()
-    ontology = (HERE / "ontology.ttl").read_text(encoding="utf-8")
-    graph.parse(data=ontology, format="turtle", publicID=(HERE / "ontology.ttl").as_uri())
-    graph.parse(HERE / "assets.ttl", format="turtle")
+    path = HERE / ("telecom.ttl" if args.telecom else "ontology.ttl")
+    ontology = path.read_text(encoding="utf-8")
+    graph.parse(data=ontology, format="turtle", publicID=path.as_uri())
+    if args.telecom:
+        add_telecom_assets(graph)
+        print("【SZ-001 教学台账】终端数表示接入规模。报障户数需另查已核验来话，不能由台账推断。")
+    else:
+        graph.parse(HERE / "assets.ttl", format="turtle")
 
     if args.query:
         print(args.query, flush=True)
     else:
-        context = compare_resources(graph)
+        context = (compare_resources(graph, TELECOM_QUESTION, TELECOM_QUERY)
+                   if args.telecom else compare_resources(graph))
         if not args.llm:
             return
 

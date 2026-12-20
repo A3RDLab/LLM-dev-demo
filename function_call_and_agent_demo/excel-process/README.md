@@ -2,6 +2,17 @@
 
 这是一个基于Streamlit的Excel数据分析应用，它可以帮助用户上传Excel文件并根据自然语言描述的需求自动生成并执行数据分析代码。
 
+## 苏州家宽课堂 · 复盘报障
+
+使用本项目的独立依赖，在仓库根目录运行。导出数据无须模型，启动完整应用另需 Docker 和模型配置。
+
+```bash
+python -m telecom_demo --xlsx
+streamlit run function_call_and_agent_demo/excel-process/app.py
+```
+
+上传生成的 `telecom_demo/output/broadband.xlsx`。按[家宽课堂手册](../../telecom_demo/README.md)计算有效报障次数、去重账号数和回访状态，再对照同源 SQLite 练习库。公开汇总只出现在 public_stats 表，其余均为模拟样本。
+
 ## 功能特点
 
 - 上传Excel文件并预览数据

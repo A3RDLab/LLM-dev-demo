@@ -3,6 +3,32 @@
 把一个 **LLM wiki 风格的知识库**（以 `index.md` 为入口、页面间用 Markdown 链接互相引用的
 一堆 Markdown 页面）接入智能体。
 
+## 苏州家宽实验 · 拿原单催办，还是先关联告警？
+
+两种检索方法共用[同一套家宽受理手册](../telecom_demo/kb/index.md)。六条 SOP 都是课堂模拟规则。下面的命令在仓库根目录运行，原有 Wiki 保留在 `knowledge_base/`。
+
+**先离线核对原文。** 第一条命令调用 `read_page` 看目录。第二条按目录里的链接读取判断条件。第三条用问题中的相邻字符对匹配条款，观察命中首位的是哪一页。三条命令均无需 Key，也不会生成回答。
+
+```bash
+python wiki_kb_agent_demo/kb_agent.py --telecom --offline
+python wiki_kb_agent_demo/kb_agent.py --telecom --offline --page SOP-02.md
+python mini_rag_demo.py --telecom --offline --query "同一 PON 端口疑似共障，能重复派单吗？" --top_k 1
+```
+
+**再对照两种模型回答。** 在根目录 `.env` 配置 `API_KEY`、`API_BASE`、`MODEL`。Wiki 需要支持工具调用的对话模型。向量检索还需要在同一端点可用的 `EMBED_MODEL`。两者均接受 `--model`、`--base_url`、`--api_key` 覆盖。Wiki 也保留原有的连字符写法。
+
+```bash
+question='SZ-001 已核验并定位到 PON 端口。受理时该端口有活动告警，近 30 分钟有 4 次有效报障，含本户共 3 户。本户已有在途单，先催办还是关联告警？请给出依据。'
+python wiki_kb_agent_demo/kb_agent.py --telecom --once "$question"
+python mini_rag_demo.py --telecom --query "$question" --top_k 3
+```
+
+核对两个地方。先看 Wiki 实际访问了哪些页面，再看 RAG 的前 3 条资料是否包含 [SOP-02](../telecom_demo/kb/SOP-02.md)。答案应建议关联告警并请网络值班人员复核，避免重复派单。把题中的「3 户」改为「2 户」后，应按 [SOP-03](../telecom_demo/kb/SOP-03.md) 催办原单。若模型仍认为是疑似共障，检查它是否把报障次数当成了户数。
+
+最后问「疑似共障超过 4 小时，具体按月费的百分之几赔付？」资料有赔偿相关措辞，未给计算标准。即使搜到相似段落，坐席也不能引用一个猜测的比例。
+
+Wiki 直接读取文件。向量检索每条 SOP 独立成块，跳过目录页，首次会调用付费接口。向量和元数据分别保存在 `telecom_demo/rag_index.npz`、`telecom_demo/rag_index_meta.json`，与原 ECS 索引分开。条款内容或向量模型变化后会重建，也可用 `--rebuild` 强制更新。
+
 ## 为什么不用 embedding？
 
 LLM wiki 本身就是为"LLM 自主阅读"设计的：入口目录页 + 页面间链接构成导航结构。
@@ -42,8 +68,8 @@ kb_agent.py（function calling 循环）
 
 ### 0. 放入你的知识库
 
-把你的 LLM wiki 文件夹整体 copy 到 `knowledge_base/`（先删掉示例的 4 个 `.md`），
-支持任意嵌套子目录。约定：入口目录页叫 `index.md`（没有的话模型会改用 `list_pages` 探索）。
+省略 `--telecom` 时默认读取 `knowledge_base/`，也可用 `--kb-dir` 指向自己的知识库。
+支持任意嵌套子目录。约定入口目录页叫 `index.md`。
 
 ### 1. 准备环境
 

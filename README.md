@@ -4,7 +4,22 @@
 
 由 [A³ R&D Lab](https://github.com/A3RDLab)（读作 **A-cubed R&D Lab / A立方研发实验室**）维护。
 
-> 📖 **新手请从[实验手册.md](实验手册.md)开始**——一步步引导式实验，全部命令经过实机验证。
+## 苏州 FDE 实操课 · 家宽报障分流
+
+“刚才报过了，能不能再派个人？”围绕同一通复报，从坐席追问、模型抽取、接入与告警查询、人工审核做到交接和周报。使用公开统计与合成工单，未接入运营商内部系统。
+
+[学员操作手册](telecom_demo/README.md) · [讲师指南与答案](telecom_demo/讲师指南.md) · [数据说明](telecom_demo/data/README.md) · [SDD 变更练习](telecom_demo/变更练习.md)
+
+```bash
+python -m pip install python-dotenv
+python -m telecom_demo --check
+```
+
+双击生成的 `telecom_demo/output/classroom.html`，按提示查证据、做分流、看回访。16 案可以离线投屏。完整开发实验按学员手册安装依赖。原通用示例保留默认行为，RAG、Wiki、Text2SQL 和本体脚本可加 `--telecom` 切换。
+
+## 通用实验
+
+> 📖 [实验手册.md](实验手册.md)提供分步引导。
 >
 > 🎧 配套讲义：[课堂实录与教学要点.md](课堂实录与教学要点.md)——培训课堂的讲解要点、真实案例与现场实录（含转写纠错对照表）。
 
@@ -20,7 +35,7 @@ export API_KEY=<硅基流动等 OpenAI 兼容平台的 Key>
 export DASHSCOPE_API_KEY=<阿里云百炼 Key>
 ```
 
-所有脚本支持 `--model` / `--api_key` / `--base_url` 参数切换模型与平台（默认硅基流动）。
+模型调用脚本支持 `--model` / `--api_key` / `--base_url` 参数切换模型与平台（默认硅基流动）。
 
 ## Demo 索引
 
