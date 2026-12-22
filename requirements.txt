@@ -2,7 +2,7 @@
 # 子项目有独立依赖的见各自的 requirements.txt / pyproject.toml：
 #   function_call_and_agent_demo/excel-process/requirements.txt
 #   function_call_and_agent_demo/agent_harness_demo/requirements.txt
-#   finance_doc_review/pyproject.toml
+#   ontology_demo/requirements.txt
 
 openai>=1.60
 pydantic>=2.7
@@ -16,4 +16,3 @@ numpy>=1.26
 
 # 其他
 python-dotenv>=1.0
-PyGithub>=2.1  # demo-agent-with-tools-arg.py 的 GitHub 工具

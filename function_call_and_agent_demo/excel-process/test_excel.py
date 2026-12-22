@@ -1,12 +1,17 @@
-import pandas as pd
+"""不用 Docker 或 API Key，在原始工作簿重算主案和全样本口径。"""
 
-# 读取Excel文件
-df = pd.read_excel('temp_2023年8月-9月销售记录的副本.xlsx')
+from app import classroom_workbook, reference_counts
 
-# 显示前几行数据
-print("\n===== Excel数据前5行 =====")
-print(df.head())
 
-# 显示列名
-print("\n===== 列名列表 =====")
-print(df.columns.tolist())
+def test_workbook():
+    counts = reference_counts(classroom_workbook())
+    assert counts == {
+        "受理窗口编号": ["SZ-007", "SZ-008", "SZ-009", "SZ-001"],
+        "受理窗口次数": 4, "受理窗口户数": 3,
+        "全样本有效次数": 230, "全样本有效户数": 184,
+    }, counts
+    print(counts)
+
+
+if __name__ == "__main__":
+    test_workbook()

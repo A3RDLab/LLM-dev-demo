@@ -8,13 +8,12 @@ Text2SQL 示例：自然语言查询数据库
     3. 工具执行 SQL 并回填结果；SQL 报错时把错误信息回传，模型自我修复重试
     4. 模型基于查询结果用自然语言回答
 
-数据库：Chinook.sqlite（音乐商店示例库，11 张表：Customer/Invoice/Track/...）
-安全约束：只允许只读查询（SELECT/WITH），数据库以 read-only 模式打开
+数据库：用家宽实验共享数据生成的 SQLite 练习库。仅允许只读 SELECT/WITH。
 
 用法：
-    python text2sql_demo.py                                     # 默认示例问题
-    python text2sql_demo.py --telecom [--offline]                # 苏州家宽，先运行 python -m telecom_demo
-    python text2sql_demo.py --query "每个国家客户的总消费是多少？按降序取前5"
+    python text2sql_demo.py
+    python text2sql_demo.py --offline
+    python text2sql_demo.py --query "按日统计已核验且能定位端口的报障次数和去重户数"
 """
 
 import os
@@ -27,58 +26,30 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openai import OpenAI
 
-# ===== 配置 =====
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-# 加载项目根目录 .env（API_KEY / API_BASE / MODEL，见 .env.example）
-load_dotenv(Path(SCRIPT_DIR) / ".env")
-DB_PATH = os.path.join(SCRIPT_DIR, "Chinook.sqlite")
+from data.dataset import DATA, DB
+from data.export import write_database
 
-# 终端颜色：过程信息（轮次/SQL/查询结果）灰色，最终回答用终端默认色
-GRAY = "\033[90m"
-RESET = "\033[0m"
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
-parser = argparse.ArgumentParser(description='Text2SQL 示例')
-parser.add_argument('--query', help='自然语言问题')
-source = parser.add_mutually_exclusive_group()
-source.add_argument('--db', help='SQLite 数据库路径')
-source.add_argument('--telecom', action='store_true', help='使用苏州家宽练习库和业务口径')
-parser.add_argument('--offline', action='store_true', help='仅在 --telecom 下执行本地参考 SQL')
-parser.add_argument('--model', type=str, default=os.getenv("MODEL"),
-                    help='模型名称（默认读环境变量 MODEL）')
-parser.add_argument('--api_key', type=str, default=None,
-                    help='API密钥（默认使用环境变量API_KEY）')
-parser.add_argument('--base_url', type=str, default=os.getenv("API_BASE"),
-                    help='API基础URL（默认读环境变量 API_BASE）')
-args = parser.parse_args()
-
-if args.offline and (not args.telecom or args.query):
-    parser.error("--offline 只用于 --telecom 的固定参考查询，不支持 --query")
-if args.telecom:
-    from telecom_demo.dataset import DB
-    args.model = args.model or "Pro/deepseek-ai/DeepSeek-V3"
-    args.base_url = args.base_url or "https://api.siliconflow.cn/v1"
-    args.db = str(DB)
-    if not DB.is_file():
-        parser.error("先在仓库根目录运行 python -m telecom_demo 生成练习库")
-    args.query = args.query or "SZ-001 受理时，同一 PON 端口近 30 分钟有几次有效报障，涉及几户？"
-    context = """这是家宽教学数据。calls 为报障来话，access 是账号与端口的映射，按 account 关联。
+QUESTION = "SZ-001 受理时，同一 PON 端口近 30 分钟有几次有效报障，涉及几户？"
+CONTEXT = """这是家宽教学数据。calls 为报障来话，access 是账号与端口的映射，按 account 关联。
 有效报障须 verified=1 且有接入映射。按 account 去重统计户数，用 pon_id 区分端口。
 以指定来话的 received_at 为统计时点，时间窗口包含两端。活动告警与在途维修单采用左闭右开区间，
 结束时间为空表示尚未结束。callbacks 是事后回访，不能作为受理时的证据。
 只有 public_stats 是公开统计（万户），按 scope 和 metric 区分口径。其他表均为合成样本。"""
-else:
-    context = "请查询指定的 SQLite 数据库。" if args.db else "请查询 Chinook 音乐商店数据库。"
-    args.model = args.model or "qwen3.6-27b"
-    args.base_url = args.base_url or "https://dashscope.aliyuncs.com/compatible-mode/v1"
-    args.db = args.db or DB_PATH
-    args.query = args.query or '哪个国家的客户总消费最高？金额是多少？顺便列出消费前3名的客户'
+GRAY = "\033[90m"
+RESET = "\033[0m"
+
+
+def readonly(db_path):
+    return sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
 
 
 # ===== 1. Schema 内省：让模型"看得见"表结构 =====
 def get_schema(db_path: str) -> str:
     """生成紧凑的 DDL 描述：表名 + 列名/类型/主键"""
     # read-only 模式打开，从连接层面杜绝写操作
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    conn = readonly(db_path)
     cur = conn.cursor()
     tables = [r[0] for r in cur.execute(
         "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
@@ -110,13 +81,13 @@ TOOLS = [{
 }]
 
 
-def execute_sql(sql: str) -> str:
+def execute_sql(sql: str, db_path=DB) -> str:
     """只读执行 SQL，返回格式化结果或错误信息（错误回传给模型以实现自修复）"""
     s = sql.strip().lower()
     if not (s.startswith("select") or s.startswith("with")):
         return "错误：出于安全考虑只允许 SELECT/WITH 查询"
     try:
-        with closing(sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)) as conn:
+        with closing(readonly(db_path)) as conn:
             cur = conn.execute(sql)
             rows = cur.fetchmany(21)
             columns = [d[0] for d in cur.description] if cur.description else []
@@ -128,7 +99,7 @@ def execute_sql(sql: str) -> str:
 
 
 # ===== 3. Agent 循环：决策 → 执行 → 回填 → 再决策 =====
-def stream_chat(messages):
+def stream_chat(client, model, messages):
     """流式接收一轮模型输出，累积成一条完整的 assistant 消息。
 
     流式要点：content 片段逐字打印（最终回答打字机效果）；
@@ -136,7 +107,7 @@ def stream_chat(messages):
     后续片段只是 arguments 的文本碎片，逐个拼接。
     """
     stream = client.chat.completions.create(
-        model=args.model, messages=messages, tools=TOOLS, temperature=0.1, stream=True)
+        model=model, messages=messages, tools=TOOLS, temperature=0.1, stream=True)
     content_parts = []
     tool_calls = {}  # index -> 累积中的工具调用
     answer_started = False
@@ -168,9 +139,9 @@ def stream_chat(messages):
     }
 
 
-def run(query: str, schema: str, max_rounds: int = 5):
+def run(client, model, query: str, schema: str, db_path=DB, max_rounds: int = 5):
     messages = [
-        {"role": "system", "content": f"""你是数据分析师，负责把用户的自然语言问题转换为 SQL 查询。{context}
+        {"role": "system", "content": f"""你是数据分析师，负责把用户的自然语言问题转换为 SQL 查询。{CONTEXT}
 数据库 Schema（表名(列名 类型[ PK])）：
 {schema}
 
@@ -182,7 +153,7 @@ def run(query: str, schema: str, max_rounds: int = 5):
 
     for round_no in range(1, max_rounds + 1):
         print(f"\n{GRAY}── 第 {round_no} 轮 ──{RESET}")
-        msg = stream_chat(messages)
+        msg = stream_chat(client, model, messages)
 
         if not msg["tool_calls"]:
             return msg["content"]  # 最终回答已在 stream_chat 内逐字流式打印
@@ -194,26 +165,45 @@ def run(query: str, schema: str, max_rounds: int = 5):
         for tc in msg["tool_calls"]:
             sql = json.loads(tc["function"]["arguments"])["sql"]
             print(f"{GRAY}[执行 SQL] {sql}{RESET}")
-            result = execute_sql(sql)
+            result = execute_sql(sql, db_path)
             print(f"{GRAY}[查询结果] {result[:300]}{'...' if len(result) > 300 else ''}{RESET}")
             messages.append({"role": "tool", "tool_call_id": tc["id"], "content": result})
 
     raise RuntimeError(f"超过 {max_rounds} 轮仍未得到最终回答")
 
 
-if __name__ == "__main__":
+def main():
+    parser = argparse.ArgumentParser(description="家宽报障 Text2SQL")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--query", default=QUESTION, help="自然语言问题")
+    mode.add_argument("--offline", action="store_true", help="只执行 SZ-001 的参考 SQL")
+    parser.add_argument("--db", type=Path, default=DB, help="同结构的 SQLite 练习库路径")
+    parser.add_argument("--model", default=os.getenv("MODEL", "Pro/deepseek-ai/DeepSeek-V3"))
+    parser.add_argument("--api_key", default=os.getenv("API_KEY"))
+    parser.add_argument("--base_url", default=os.getenv("API_BASE", "https://api.siliconflow.cn/v1"))
+    args = parser.parse_args()
+    if not args.offline and not args.api_key:
+        parser.error("请在根目录 .env 配置 API_KEY，或用 --offline 查看参考查询")
+    if args.db == DB and not DB.exists():
+        DB.parent.mkdir(exist_ok=True)
+        write_database(DB)
+    if not args.db.is_file():
+        parser.error(f"找不到练习库 {args.db}")
     schema = get_schema(args.db)
-    print(f"{GRAY}[Schema 内省结果]{RESET}")
-    print(f"{GRAY}{schema}{RESET}")
+    print(f"{GRAY}[Schema 内省结果]\n{schema}{RESET}")
     print(f"\n{GRAY}[用户问题] {args.query}{RESET}")
     if args.offline:
-        sql = (Path(SCRIPT_DIR) / "telecom_demo" / "replay.sql").read_text(encoding="utf-8")
+        sql = (DATA / "replay.sql").read_text(encoding="utf-8")
         sql = "\n".join(line for line in sql.splitlines() if not line.startswith("--"))
-        print(f"[参考 SQL，未调用模型]\n{sql}")
-        result = execute_sql(sql)
+        print(f"{GRAY}[参考 SQL，未调用模型]\n{sql}{RESET}")
+        result = execute_sql(sql, args.db)
         if result.startswith(("SQL 执行错误", "错误")):
             parser.exit(1, result)
         print(result)
     else:
-        client = OpenAI(api_key=args.api_key or os.getenv("API_KEY"), base_url=args.base_url)
-        run(args.query, schema)
+        client = OpenAI(api_key=args.api_key, base_url=args.base_url)
+        run(client, args.model, args.query, schema, args.db)
+
+
+if __name__ == "__main__":
+    main()

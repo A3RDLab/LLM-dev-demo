@@ -80,7 +80,7 @@ def validate_skill_md(md_path: Path, dir_name: str) -> dict:
         raise SkillInstallError(f"name 超过 {MAX_NAME_LENGTH} 字符（当前 {len(name)}）。")
     if not NAME_RE.match(name):
         raise SkillInstallError(f"name '{name}' 不合规：只能用小写字母、数字和单个连字符，"
-                                "且不能以连字符开头/结尾（例如 annual-report-to-kb）。")
+                                "且不能以连字符开头/结尾（例如 broadband-handoff）。")
     if name != dir_name:
         raise SkillInstallError(f"name '{name}' 与目录名 '{dir_name}' 不一致——"
                                 "把目录改名为 name，或改 frontmatter 的 name，二者必须相同。")
@@ -189,7 +189,7 @@ def install_from_dir(src: Path, skills_dir: Path) -> tuple[str, int]:
 
 class InstallSkillArgs(BaseModel):
     source_path: str = Field(description="skill 来源路径（相对工作目录）：zip 包或 skill 目录，"
-                                         "如 skill_submissions/annual-report-to-kb.zip")
+                                         "如 skill_submissions/broadband-handoff")
 
 
 class RefreshableSkillsMiddleware(SkillsMiddleware):
@@ -267,7 +267,7 @@ class RefreshableSkillsMiddleware(SkillsMiddleware):
         return StructuredTool.from_function(
             name="install_skill",
             description="安装一个第三方 Agent Skill（zip 包或目录）。source_path 为工作目录内的相对路径，"
-                        "如 skill_submissions/annual-report-to-kb.zip。安装成功后 skill 立即可用。",
+                        "如 skill_submissions/broadband-handoff。安装成功后 skill 立即可用。",
             func=install_skill,
             args_schema=InstallSkillArgs,
             infer_schema=False,

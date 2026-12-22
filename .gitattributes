@@ -1,0 +1,4 @@
+# 学员用 git archive 导出时，跳过历史归档，保留当前实验及其依赖。
+/archive export-ignore
+/function_call_and_agent_demo/archive export-ignore
+/openspec/changes/archive export-ignore

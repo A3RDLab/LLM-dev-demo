@@ -28,19 +28,9 @@ Tokenizer artifacts and accompanying configuration remain subject to the terms p
 
 ## Public datasets and example data
 
-### Chinook sample database
+### Suzhou broadband training data
 
-- Path: `Chinook.sqlite`
-- Project: [Chinook Database](https://github.com/lerocha/chinook-database)
-
-The database is a third-party sample dataset and remains subject to the terms of its upstream project.
-
-### Online Shoppers Purchasing Intention Dataset
-
-- Path: `function_call_and_agent_demo/agent_harness_demo/data/public_online_shoppers_intention.csv`
-- Source: [UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/468/online+shoppers+purchasing+intention+dataset)
-
-The dataset remains subject to the license and citation requirements stated by UCI.
+The [data guide](data/README.md) identifies the public statistical figures, their sources and the assumptions used to simulate the classroom data. The case narratives, account mappings, alarms, orders and callbacks are synthetic. The linked external publications remain subject to the terms of their respective owners.
 
 ### Public power-demand and weather sample
 
@@ -58,7 +48,7 @@ The following materials are included as demonstration corpora or archived exampl
 
 - `archive/PDF_RAG_demo/ICBC_2024_FYR.pdf`
 - `archive/pdf_rag_demo_corpus/`
-- `archive/AliyunQA_RAG_demo/scrapy-prj-aliyunecs/qa.json`（副本位于 `data/aliyun_ecs_qa.json`）
+- `archive/AliyunQA_RAG_demo/scrapy-prj-aliyunecs/qa.json`
 
 These materials remain the property of their respective publishers or rights holders and are excluded from the repository’s Apache-2.0 grant. Users are responsible for complying with the original sites’ terms, copyright notices, and applicable law.
 

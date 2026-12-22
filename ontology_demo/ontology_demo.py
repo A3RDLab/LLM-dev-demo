@@ -1,4 +1,4 @@
-"""观察本体推理前后的查询结果，或用 --query 体验自然语言问答。"""
+"""苏州家宽报障 · 观察接入台账本体推理前后的结果，或用 --query 体验自然语言问答。"""
 
 from __future__ import annotations
 
@@ -19,26 +19,8 @@ from rdflib.plugins.sparql.parserutils import CompValue
 
 
 HERE = Path(__file__).resolve().parent
-QUESTION = "结算服务直接依赖哪些计算资源，各由哪个团队负责？"
+QUESTION = "H001 所在 PON 端口下有哪些接入终端，各由哪个模拟班组负责？"
 QUERY = """
-PREFIX ex: <https://example.org/llm-dev-demo/ontology#>
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-
-SELECT ?resourceName ?teamName
-WHERE {
-    ex:checkout ex:dependsOn ?resource .
-    ?resource a ex:ComputeResource ;
-        rdfs:label ?resourceName .
-    OPTIONAL {
-        ?resource ex:managedBy ?team .
-        ?team rdfs:label ?teamName .
-    }
-}
-ORDER BY ?resource ?teamName
-"""
-
-TELECOM_QUESTION = "H001 所在 PON 端口下有哪些接入终端，各由哪个模拟班组负责？"
-TELECOM_QUERY = """
 PREFIX ex: <https://example.org/llm-dev-demo/telecom#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 
@@ -53,12 +35,12 @@ ORDER BY ?resourceName
 """
 
 
-def add_telecom_assets(graph: Graph) -> None:
+def add_access_records(graph: Graph) -> None:
     """用家宽实验的手工案例台账建图，保留其他端口作为查询对照。"""
     if not __package__:  # 从子目录脚本启动时，允许导入仓库根目录下的共享模块
         sys.path.insert(0, str(HERE.parent))
-    from telecom_demo.dataset import read_csv
-    from telecom_demo.domain import lookup_order
+    from data.dataset import read_csv
+    from data.domain import lookup_order
 
     ex = Namespace("https://example.org/llm-dev-demo/telecom#")
     for row in read_csv("access"):
@@ -87,7 +69,7 @@ def add_telecom_assets(graph: Graph) -> None:
 
 def query_resources(graph: Graph, query: str = QUERY) -> list[dict[str, str | None]]:
     return [
-        {"资源": str(resource), "负责团队": str(team) if team is not None else None}
+        {"接入终端": str(resource), "模拟班组": str(team) if team is not None else None}
         for resource, team in graph.query(query)
     ]
 
@@ -95,8 +77,8 @@ def query_resources(graph: Graph, query: str = QUERY) -> list[dict[str, str | No
 def print_results(title: str, rows: list[dict[str, str | None]]) -> None:
     print(f"\n{title}（{len(rows)} 条）")
     for row in rows:
-        team = row["负责团队"] or "图中尚未记录负责团队"
-        print(f"  - {row['资源']}（{team}）")
+        team = row["模拟班组"] or "图中尚未记录模拟班组"
+        print(f"  - {row['接入终端']}（{team}）")
 
 
 def complete(client: OpenAI, model: str, instruction: str, prompt: str) -> str:
@@ -193,7 +175,6 @@ def compare_resources(graph: Graph, question: str = QUESTION, query: str = QUERY
 def main() -> None:
     load_dotenv(HERE.parent / ".env")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--telecom", action="store_true", help="切换到家宽报障 SZ-001 的接入台账")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--llm", action="store_true", help="用模型解释固定查询的推理前后结果")
     mode.add_argument("--query", metavar="问题", help="让模型根据本体生成 SPARQL 并回答问题")
@@ -210,20 +191,16 @@ def main() -> None:
         parser.error("调用模型时，请设置 API_KEY 和 MODEL，或传入 --api_key 和 --model。")
 
     graph = Graph()
-    path = HERE / ("telecom.ttl" if args.telecom else "ontology.ttl")
+    path = HERE / "ontology.ttl"
     ontology = path.read_text(encoding="utf-8")
     graph.parse(data=ontology, format="turtle", publicID=path.as_uri())
-    if args.telecom:
-        add_telecom_assets(graph)
-        print("【SZ-001 教学台账】终端数表示接入规模。报障户数需另查已核验来话，不能由台账推断。")
-    else:
-        graph.parse(HERE / "assets.ttl", format="turtle")
+    add_access_records(graph)
+    print("【SZ-001 教学台账】终端数表示接入规模。报障户数需另查已核验来话，不能由台账推断。")
 
     if args.query:
         print(args.query, flush=True)
     else:
-        context = (compare_resources(graph, TELECOM_QUESTION, TELECOM_QUERY)
-                   if args.telecom else compare_resources(graph))
+        context = compare_resources(graph)
         if not args.llm:
             return
 
@@ -233,8 +210,8 @@ def main() -> None:
                 answer = answer_question(client, args.model, args.query, ontology, graph)
             else:
                 answer = complete(
-                    client, args.model, "请依据推理后的查询结果回答问题，并指出新增的资源。"
-                    "负责团队为 null 表示图中尚未记录。", json.dumps(context, ensure_ascii=False),
+                    client, args.model, "请依据推理后的查询结果回答问题，并指出新增的接入终端。"
+                    "模拟班组为 null 表示图中尚未记录。", json.dumps(context, ensure_ascii=False),
                 )
     except OpenAIError as exc:
         parser.exit(1, f"模型调用失败（{type(exc).__name__}）。请检查模型、密钥和端点配置。\n")

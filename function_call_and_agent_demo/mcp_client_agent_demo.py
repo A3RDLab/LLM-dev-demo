@@ -1,107 +1,94 @@
-"""
-MCP Client + Agent 示例（Streamable HTTP 传输）
-=================================================
-连接 mcp_server_demo.py 提供的 MCP 服务器，
-把远端工具加载进 LangGraph agent，演示完整的 MCP 工具调用流程。
-
-使用步骤：
-    1. 先启动服务器:  python mcp_server_demo.py
-    2. 再运行本脚本:  python mcp_client_agent_demo.py
-
-依赖：pip install "mcp[cli]" langchain-mcp-adapters langgraph langchain-openai
-运行前请设置环境变量 API_KEY（可参考根目录 .env.example）
-
-说明：MCP 支持三种传输——
-    - stdio：本地子进程通信（IDE 插件常用）
-    - sse：已被 Streamable HTTP 取代，不建议新项目使用
-    - streamable-http：当前推荐的 HTTP 传输，本示例使用它
-"""
-
-import os
-import asyncio
+"""实验 6 · 家宽报障 MCP 客户端。默认 HTTP + 模型，--offline 做 stdio 自测。"""
 import argparse
+import asyncio
+import json
+import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
-from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
-from langchain_mcp_adapters.tools import load_mcp_tools
-
-# LangGraph 1.x 把 create_react_agent 迁到了 langchain.agents.create_agent，
-# 且提示词参数从 prompt 改名为 system_prompt，这里做向后兼容：新版优先，老版回退
-try:
-    from langchain.agents import create_agent as create_react_agent
-    _PROMPT_KWARG = "system_prompt"
-except ImportError:
-    from langgraph.prebuilt import create_react_agent
-    _PROMPT_KWARG = "prompt"
 from langchain_core.messages import HumanMessage
+from langchain_mcp_adapters.tools import load_mcp_tools
 from langchain_openai import ChatOpenAI
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from mcp.client.streamable_http import streamablehttp_client
 
-# 加载仓库根目录 .env（API_KEY / API_BASE / MODEL，见 .env.example）
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+load_dotenv(ROOT / ".env")
 
-# ===== 命令行参数（与仓库其他 demo 保持一致的风格） =====
-parser = argparse.ArgumentParser(description='MCP Client Agent 示例')
-parser.add_argument('--model', type=str, default=os.getenv("MODEL", "Pro/deepseek-ai/DeepSeek-V3"),
-                    help='指定使用的模型名称（默认读环境变量 MODEL）')
-parser.add_argument('--api_key', type=str, default=None,
-                    help='指定API密钥（默认使用环境变量API_KEY）')
-parser.add_argument('--base_url', type=str, default=os.getenv("API_BASE", "https://api.siliconflow.cn/v1/"),
-                    help='指定API基础URL（默认读环境变量 API_BASE）')
-parser.add_argument('--mcp_url', type=str, default="http://localhost:8000/mcp",
-                    help='MCP 服务器的 Streamable HTTP 地址')
-parser.add_argument('--query', type=str,
-                    default='北京和上海今天天气怎么样？顺便告诉我现在几点了',
-                    help='测试用问题')
-args = parser.parse_args()
-
-api_key = args.api_key if args.api_key else os.getenv("API_KEY")
-
-model = ChatOpenAI(
-    model=args.model,
-    api_key=api_key,
-    base_url=args.base_url,
-    temperature=0.2,
-)
-
-# 终端颜色：过程信息（config/工具加载）灰色；pretty_print 为框架自带轨迹渲染，保留原样；
-# 最终回答用终端默认色
-GRAY = "\033[90m"
-RESET = "\033[0m"
-
-# 启动诊断：打印实际生效的配置（投屏时不展示密钥内容）
-print(f"{GRAY}[config] model={args.model} | base_url={args.base_url} | "
-      f"api_key={'未设置!' if not api_key else '已设置'}{RESET}")
+from data.domain import get_case, lookup_access
+from function_call_and_agent_demo.broadband_tools import TOOLS, add_common_args
+from function_call_and_agent_demo.langgraph_demo.langgraph_agent_scaffold import build_prebuilt
 
 
-async def main():
-    # 通过 Streamable HTTP 连接 MCP 服务器
+@asynccontextmanager
+async def stdio_session(case_id):
+    # 子进程在标准输入输出上交换 MCP 消息，不占 TCP 端口。
+    params = StdioServerParameters(
+        command=sys.executable, cwd=ROOT,
+        args=[str(Path(__file__).with_name("mcp_server_demo.py")), "--stdio", "--case", case_id],
+    )
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            info = await session.initialize()
+            print(f"[握手] {info.serverInfo.name}，协议版本 {info.protocolVersion}")
+            yield session
+
+
+async def self_check(case_id):
+    async with stdio_session(case_id) as session:
+        names = [tool.name for tool in (await session.list_tools()).tools]
+        print("[工具清单]", ", ".join(names))
+        if set(names) != set(TOOLS):
+            raise RuntimeError("服务端与实验 4 的工具清单不一致")
+        for name in names:
+            reply = await session.call_tool(name, {"case_id": case_id})
+            if reply.isError:
+                raise RuntimeError(f"{name} 调用失败，{reply.content}")
+            value = json.loads(reply.content[0].text)
+            function, _ = TOOLS[name]
+            if value != function(case_id):
+                raise RuntimeError(f"{name} 与本地查询结果不一致")
+            print(f"[{name}] {json.dumps(value, ensure_ascii=False)}")
+    print(f"[{case_id}] 三项 MCP 返回值均与本地查询一致。")
+
+
+async def online(args):
+    # 与 stdio 自测对照，这次让模型通过远端工具查询本次报障。
+    access = lookup_access(args.case)
+    if "code" in access:
+        print(json.dumps(access, ensure_ascii=False))
+        return
+    if not args.api_key:
+        raise ValueError("请配置根目录 .env 的 API_KEY，或加 --offline 做 stdio 自测。")
+    model = ChatOpenAI(model=args.model, api_key=args.api_key, base_url=args.base_url, temperature=0)
     async with streamablehttp_client(args.mcp_url) as (read, write, _):
         async with ClientSession(read, write) as session:
-            # 初始化连接（协议握手）
             await session.initialize()
-
-            # 发现并加载远端工具为 LangChain tools
             tools = await load_mcp_tools(session)
-            print(f"{GRAY}已加载 {len(tools)} 个 MCP 工具: {[t.name for t in tools]}{RESET}")
-
-            # 交给 LangGraph 预构建 agent 完成推理与工具调用
-            agent = create_react_agent(
-                model,
-                tools,
-                **{_PROMPT_KWARG: "你是一个助手，可以使用工具回答问题，请用中文回答。"},
-            )
-
+            print("已加载远端工具", [tool.name for tool in tools])
+            if {tool.name for tool in tools} != set(TOOLS):
+                raise RuntimeError("远端工具与本地家宽实验不一致，请检查 MCP 服务端。")
+            agent = build_prebuilt(model, tools)
             result = await agent.ainvoke(
-                {"messages": [HumanMessage(content=args.query)]}
+                {"messages": [HumanMessage(content=f"当前报障 {args.case}。{args.query}")]},
+                config={"recursion_limit": 12},
             )
-
-            # 打印完整轨迹，观察每一步的工具调用
-            for m in result["messages"]:
-                m.pretty_print()
-            print("最终回答:", result["messages"][-1].content)
+            for message in result["messages"]:
+                message.pretty_print()
+            print("仅供坐席核对证据，未派单、未发送消息。")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description="MCP 家宽报障取证")
+    add_common_args(parser, with_intake=False)
+    parser.add_argument("--mcp_url", default="http://127.0.0.1:8000/mcp", help="Streamable HTTP 服务端地址")
+    parser.add_argument("--offline", action="store_true", help="自动启动 stdio 子进程，比对三项本地查询")
+    args = parser.parse_args()
+    try:
+        get_case(args.case)
+        asyncio.run(self_check(args.case) if args.offline else online(args))
+    except (ValueError, RuntimeError) as exc:
+        parser.error(str(exc))

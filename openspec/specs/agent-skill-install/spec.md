@@ -36,8 +36,8 @@ install_skill SHALL 在解压前完成安全校验并拒绝违规输入：zip �
 
 #### Scenario: 嵌套布局自动定位
 
-- **WHEN** zip 内 skill 不在根层级（如 `.qoder/skills/annual-report-to-kb/SKILL.md`）
-- **THEN** install_skill 以 SKILL.md 所在目录为 skill 根，只安装该子树到 `skills/annual-report-to-kb/`
+- **WHEN** zip 内 skill 不在根层级（如 `.qoder/skills/broadband-handoff/SKILL.md`）
+- **THEN** install_skill 以 SKILL.md 所在目录为 skill 根，只安装该子树到 `skills/broadband-handoff/`
 
 ### Requirement: 命名与内容规范
 
@@ -50,7 +50,7 @@ install_skill SHALL 对 frontmatter 执行 Agent Skills 规范校验：`name` �
 
 #### Scenario: 重复安装被拒
 
-- **WHEN** `skills/annual-report-to-kb/` 已存在，再次安装同名 skill
+- **WHEN** `skills/broadband-handoff/` 已存在，再次安装同名 skill
 - **THEN** 拒绝安装并提示先删除既有目录
 
 ### Requirement: 热刷新机制
@@ -67,11 +67,11 @@ install_skill SHALL 对 frontmatter 执行 Agent Skills 规范校验：`name` �
 - **WHEN** 安装任意新 skill 前后
 - **THEN** `skills/xlsx` 始终在清单中且行为不变
 
-### Requirement: 示例 skill 素材
+### Requirement: 家宽交接 Skill
 
-仓库 SHALL 在 `agent_harness_demo/skill_submissions/` 提供示例 zip（annual-report-to-kb），供实验与校验逻辑回归直接使用。
+仓库 SHALL 在 `agent_harness_demo/skill_submissions/broadband-handoff/` 提供家宽交接技能，含指令和回访核对表。目录安装与 zip 安装共用同一套元数据校验。
 
-#### Scenario: 示例 zip 开箱可装
+#### Scenario: 安装并按需读取业务资料
 
-- **WHEN** 用户按实验 6 命令让 agent 安装 `skill_submissions/annual-report-to-kb.zip`
-- **THEN** 安装成功，后续可按该 skill 的规范处理年报 PDF（切分知识库 + 看图识别阶段衔接 agent-harness-vision 能力）
+- **WHEN** 实验 5 已为 SZ-001 审批并导出交接包，学员启动默认交接任务
+- **THEN** 未安装时以目录作为来源调用 install_skill。刷新后读取技能正文，核对交接包、回访清单与 SOP-06，分开列出受理证据和回访进展

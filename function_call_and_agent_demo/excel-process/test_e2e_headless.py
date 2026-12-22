@@ -1,50 +1,22 @@
-"""
-端到端无头测试：验证 app.py 核心 agent 链路（不经过 Streamlit UI）。
+"""在线端到端实操，使用实际模型、Docker 与本地家宽工作簿。"""
 
-流程与真实使用一致：
-    1. copy_file_to_sandbox：上传阶段把 Excel 复制进沙箱（commit_container 持久化）
-    2. run_agent：LLM 决策 → run_code 沙箱执行 → 结果回填 → 最终回答
-任务设计为需要真实代码执行（统计聚合 + 作图 + 文件拷回），
-覆盖 function calling 循环、沙箱执行、跨会话文件共享三条链路。
+from uuid import uuid4
 
-运行（需要 Docker + excel-process 依赖）：
-    cd function_call_and_agent_demo/excel-process
-    ../../.venv-excel/bin/python test_e2e_headless.py
-"""
-import os
-import sys
-import glob
+from app import CHARTS, classroom_workbook, model_args, run_agent
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from app import run_agent, copy_file_to_sandbox
+def main():
+    # 使用唯一文件名，避免把上次演示的图误当本次产物。
+    filename = f"broadband-{uuid4().hex[:10]}.png"
+    task = f"""统计样本中每天的有效报障次数、去重账号数，再对比全周期合计与去重户数。
+按天画两组柱状图，英文标签，保存到 /sandbox/{filename}。
+调用 copy_file_from_sandbox，local_path 填 {filename}，并说明日去重户数为何不能直接相加。"""
+    run_agent(task, str(classroom_workbook()), model_args())
+    image = CHARTS / filename
+    if not image.is_file() or image.stat().st_size < 1000:
+        raise SystemExit(f"没有收到有效图表，请检查工具日志和 Docker。预期路径 {image}")
+    print(f"图表已取回 {image}")
 
-EXCEL_SRC = "/Users/limingyu/Code/LI-Mingyu/LLM-dev-demo/2023年8月-9月销售记录.xlsx"
-SANDBOX_FILE = "/sandbox/2023年8月-9月销售记录.xlsx"
-OUT_DIR = os.path.dirname(os.path.abspath(__file__))
-OUT_PNG = os.path.join(OUT_DIR, "e2e_top_categories.png")
 
-# 清理历史产物，确保验证的是本次运行生成的文件
-if os.path.exists(OUT_PNG):
-    os.remove(OUT_PNG)
-
-print("=== 步骤1：上传 Excel 到沙箱（跨会话持久化）===")
-print(copy_file_to_sandbox(EXCEL_SRC, SANDBOX_FILE))
-
-print("\n=== 步骤2：run_agent 执行分析任务 ===")
-task = f"""Excel 文件已在沙箱中，路径为 {SANDBOX_FILE}。
-请完成：
-1. 统计每个"品类"的销售总额（销售额 = 单价 × 销售量）；
-2. 把结果保存为柱状图（图中文字用英文），存到沙箱 /sandbox/e2e_top_categories.png，
-   然后用 copy_file_from_sandbox 工具拷回本地，local_path 直接填短文件名
-   e2e_top_categories.png 即可；
-3. 最后用文字总结哪个品类销售额最高。"""
-
-run_agent(task)
-
-print("\n=== 步骤3：校验产物 ===")
-if os.path.exists(OUT_PNG) and os.path.getsize(OUT_PNG) > 1000:
-    print(f"✅ 图片已生成: {OUT_PNG} ({os.path.getsize(OUT_PNG)} bytes)")
-else:
-    print(f"❌ 图片未生成或过小: {OUT_PNG}")
-    sys.exit(1)
+if __name__ == "__main__":
+    main()

@@ -1,57 +1,52 @@
-# LangGraph 智能体示例
+# 家宽报障的 LangGraph 取证与人审
 
-## 概述
-演示如何用 LangGraph 构建一个真正能跑的 **tool-calling agent**，并对比两种写法：
+苏州工业园区的用户又来电了，想再派一名装维师傅。先让坐席看到同一端口的报障、活动告警和本户在途单，再判断是否需要派人。以下案例、客户、编号和判断门槛均为课堂模拟。
 
-1. **手搓 StateGraph**（`langgraph_agent_scaffold.py` 写法一）：完整展示 `agent <-> tools` 的循环控制，便于理解和定制——加审批节点、人工介入（human-in-the-loop）、条件分支都在这层做。
-2. **预构建 `create_react_agent`**（写法二）：一行代码得到同样的 ReAct 循环，适合快速起步。
+## 从手写工具循环到图
 
-核心思路（现代写法）：模型原生 function calling 返回 `tool_calls`，`ToolNode` 自动执行并把结果回填消息流，模型再决定是否继续调用工具或给出最终回答。**不再手写 ReAct prompt 让模型输出 `Action:` 文本再正则解析**（旧写法已归档至 `../archive/`）。
+在仓库根目录执行。按[实验手册](../../实验手册.md)安装公共依赖后，下面几条命令不需要密钥。
 
-## 快速开始
-
-1. 安装依赖：
 ```bash
-pip install -r requirements.txt
+python function_call_and_agent_demo/demo-agent-with-tools-arg.py --case SZ-001 --offline
+python function_call_and_agent_demo/langgraph_demo.py --case SZ-001
+python function_call_and_agent_demo/langgraph_demo/langgraph_agent_scaffold.py --case SZ-001 --compare
 ```
 
-2. 设置环境变量（参考根目录 `.env.example`）：
+1. 在[原生循环](../demo-agent-with-tools-arg.py)中找出两轮调用的三个 `tool_call_id`。第一轮查接入，第二轮同时请求告警和在途单。离线模式回放模型消息，工具实际查询本地数据。
+2. 在[逐步轨迹](../langgraph_demo.py)中对照手写图和预构建 Agent。观察哪条 `AIMessage` 请求工具、哪条 `ToolMessage` 返回证据。开头的 Mermaid 文本展示手写图结构。
+3. 在[人审流程](langgraph_agent_scaffold.py)中，`build_tool_graph` 用 `MessagesState`、`ToolNode` 和 `tools_condition` 构成取证循环。`--compare` 再运行一次预构建 Agent，逐项比较工具返回值。两种图都要取齐证据，才交给[同一份分流规则](../../data/domain.py)。
+
+核对 `SZ-001` 的受理时刻 20:10。近 30 分钟同端口有 4 次已核验来话，去重后是 3 户。告警 `AL-071` 仍有效，本户已有 `WO-501`。建议按 SOP-02 关联疑似共障、交网络值班复核，避免重复派单。
+
+## 带上上一步的受理记录
+
 ```bash
-export API_KEY=<你的API密钥>
+python structured_output_demo.py --case SZ-001 --offline --save
+python function_call_and_agent_demo/langgraph_demo/langgraph_agent_scaffold.py --case SZ-001 --use-intake --review ask --handoff
 ```
 
-3. 运行示例：
-```bash
-# 默认测试问题（涉及两次工具调用：查天气 + 温度换算）
-python langgraph_agent_scaffold.py
+在终端检查证据后输入 `approve` 或 `reject`。只有本轮通过且指定 `--handoff`，才会更新 Harness 的本地交接材料。交接包包含事后回访，取证和审批只能看到受理时点数据。驳回不会更新已有文件。整段操作不接入现网，也不会派单或发送消息。
 
-# 自定义问题与模型
-python langgraph_agent_scaffold.py --query "深圳今天天气如何" --model qwen-max --base_url https://dashscope.aliyuncs.com/compatible-mode/v1
+```mermaid
+flowchart LR
+  A[核验与映射] -->|缺失| B[转人工核验]
+  A -->|通过| C[工具取证]
+  C --> D[规则判定]
+  D --> E[中断等待审批]
+  E -->|approve| F[保留建议]
+  E -->|reject| G[退回补证]
 ```
 
-写法一会打印完整消息轨迹（可用 `pretty_print()` 观察 agent 与 tools 的每一轮交互），写法二直接输出最终回答。
+- 不加 `--review` 时，脚本展示待审信息后退出。检查点仅在当前进程内有效，每次启动都会重新取证。
+- `--review ask` 在当前进程用 `interrupt` 等待选择，再用 `Command(resume=...)` 恢复。也可用 `--review approve` 或 `--review reject` 演练固定分支。
+- 不加 `--use-intake` 时使用参考受理记录。试将案例换成 `SZ-003`，思考抽取漏掉“有线正常”会如何影响分流。用 `SZ-004` 测试未核验来话，即使预设通过也应直接转人工。
 
-## 关键组件
+## 切换到模型
 
-| 组件 | 作用 |
-|---|---|
-| `MessagesState` | LangGraph 内置状态，自动追加式管理消息列表 |
-| `llm.bind_tools(tools)` | 把工具 Schema 以原生 function calling 形式传给模型 |
-| `ToolNode(tools)` | 预构建节点，自动执行 `tool_calls` 并把结果作为 ToolMessage 回填 |
-| `tools_condition` / 自定义条件边 | 判断模型输出是继续调工具还是结束 |
-| `create_react_agent` | 预构建的完整 ReAct 图，等价于手搓版 |
+按实验 0 配置根目录 `.env`，使用支持工具调用的模型。两个 LangGraph 入口都可加 `--llm`，并可传入 `--query`、`--model`、`--base_url`、`--api_key`。在线模式的工具调用顺序可能变化。`--compare` 会额外调用一次完整的取证流程。
 
-> **版本迁移提示**：LangChain 1.x / LangGraph 1.x 已把 `create_react_agent` 迁到 `langchain.agents.create_agent`，且提示词参数从 `prompt` 改名为 `system_prompt`（旧导入仍可用但会报弃用警告）。本示例脚本已做双向兼容：新版优先，老版回退。
+```bash
+python function_call_and_agent_demo/langgraph_demo/langgraph_agent_scaffold.py --case SZ-001 --llm --query "本户已有工单吗？请核对端口告警和报障户数。" --review ask
+```
 
-## 进一步扩展
-
-- **人工审批**：在 `tools` 节点执行前加 `interrupt()`（LangGraph 1.x 的 human-in-the-loop 机制），对高危工具调用先等人确认
-- **持久化**：编译时传入 `checkpointer`（如 `MemorySaver`），即可获得多轮对话记忆与断点恢复
-- **结构化输出**：agent 最终结果可结合 `response_format` 参数输出 Pydantic 模型（参见根目录 `structured_output_demo.py`）
-- **完整项目示例**：见仓库 `finance_doc_review/`（LangGraph 编排 + YAML 规则引擎 + 结构化输出的生产风格 demo）
-
-## 最佳实践
-1. 使用环境变量管理 API 密钥，切勿硬编码
-2. 为工具写清晰的 docstring 和参数描述——这是模型正确调用工具的关键
-3. 为关键节点添加单元测试，可用 fake LLM 离线验证图结构
-4. 实现详细的日志记录（`langsmith` 或自建 tracing）
+模型仅提供取证请求与待审话术。程序限制可查的来话编号，核对证据，并决定分流。若工具结果缺失，流程会在审批前停止。

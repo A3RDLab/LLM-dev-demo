@@ -20,3 +20,6 @@ cleaned_tmp*.xlsx
 # Qoder IDE 本地资产（commands/skills 不入库；specs 等其他内容可正常跟踪）
 .qoder/commands/
 .qoder/skills/
+
+# 课堂脚本生成的受理记录、投屏页、练习库、向量缓存和分析表
+/output/

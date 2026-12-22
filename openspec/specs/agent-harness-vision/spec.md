@@ -12,7 +12,7 @@ agent_harness_demo 的多模态读图能力：主模型为多模态模型（默�
 
 #### Scenario: 无参数启动即用百炼多模态模型
 
-- **WHEN** 用户在已配置 `DASHSCOPE_API_KEY`（及可选 `DASHSCOPE_BASE_URL`）的环境下直接运行 `python agent_harness_demo.py`
+- **WHEN** 已生成审核通过的家宽交接包，用户在已配置 `DASHSCOPE_API_KEY`（及可选 `DASHSCOPE_BASE_URL`）的环境下直接运行 `python agent_harness_demo.py`
 - **THEN** agent 使用 `qwen3.8-max` 与百炼 OpenAI 兼容端点运行，无需任何命令行参数
 
 #### Scenario: 显式切回其他平台
@@ -33,30 +33,16 @@ agent_harness_demo 的多模态读图能力：主模型为多模态模型（默�
 
 主模型为多模态模型时，agent SHALL 能通过内置 `read_file` 工具读取 backend 根目录内的图片文件（`.jpg/.png/.webp` 等）并"看到"图像内容（deepagents 以 base64 image content block 返回，不经过任何转写文本的中间层）。
 
-#### Scenario: 读取并描述年报图表
+#### Scenario: 对照报障快照和交接材料
 
-- **WHEN** 任务要求 agent 描述 `data/` 下某张年报图表 jpeg 的内容，agent 调用 `read_file` 读取该图片
-- **THEN** 模型基于图像内容输出描述（含图中关键数字的识别），而非报错或只返回文件元信息
+- **WHEN** 用户要求核对 `data/SZ-001-evidence.jpeg` 与已审交接包
+- **THEN** agent 通过 read_file 读取截图，比较端口、报障次数、户数和在途单。图中看不到的事后回访应标明来自交接包
 
-#### Scenario: 图表识别产出结构化结果
+### Requirement: 家宽交接默认任务
 
-- **WHEN** 任务要求按给定规范（如数据图→JSON、组织图→mermaid）结构化图中信息
-- **THEN** agent 能将 `read_file` 看到的图表转写为符合规范的结构化文本并写入产物文件
+默认任务 SHALL 根据指定编号的已审材料输出交接摘要，按需读取 Skill 指令和回访核对表。安装能力与文件后端继续可用。
 
-### Requirement: 默认任务无回归
+#### Scenario: 缺少审核材料
 
-本能力 SHALL NOT 改变 `DEFAULT_TASK`（销售数据分析）的行为路径：xlsx skill 渐进式披露、`execute_python` 分析、`output/report.xlsx` 公式重算校验流程保持原样。
-
-#### Scenario: 原默认任务照常完成
-
-- **WHEN** 用户无参数运行默认销售分析任务
-- **THEN** 产出 `report.md` 与 `output/report.xlsx`，且经过 `scripts/recalc.py` 公式重算校验
-
-### Requirement: 实验素材就位
-
-`agent_harness_demo/data/` SHALL 包含至少一张来自工行年报的图表图片，供读图实验直接使用（不要求用户自备素材）。
-
-#### Scenario: 读图实验开箱可跑
-
-- **WHEN** 用户按实验指南运行读图示例命令
-- **THEN** 命令引用的图片文件存在于 `data/` 目录
+- **WHEN** 没有实验 5 的已审包
+- **THEN** 在调用模型前退出，提示重新执行模拟审批，不编造回访记录
