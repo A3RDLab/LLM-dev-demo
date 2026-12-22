@@ -110,7 +110,8 @@ def run_agent(case_id, client=None, model=None, intake=None, query=""):
 
     # 最后一轮不再提供工具。模型只能生成待审话术，不能改变确定性判定。
     messages.append({"role": "user", "content": (
-        "根据下列规则结论给客户写两句待审回复。只说已知情况和建议的下一步。"
+        "给客户写两句待审回复。第一句仅陈述用户的症状和本户已知的工单状态，第二句用“建议”说明下一步。"
+        "当前仅完成查询，不得把建议写成已经、正在或保证会采取的行动，不能承诺跟进或回电。"
         "不得透露内部编号和其他客户信息，不得确认根因、承诺修复时间或声称已派单。\n"
         + json.dumps(decision, ensure_ascii=False)
     )})

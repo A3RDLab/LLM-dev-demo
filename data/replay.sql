@@ -1,7 +1,7 @@
 -- 受理时看得见多少条报障、涉及几户？仅用当时已核验且能映射到同一端口的来话。
 WITH target AS (
     SELECT received_at, pon_id FROM calls JOIN access USING(account)
-    WHERE case_id = 'SZ-001' AND verified = 1
+    WHERE case_id = 'SZ-001' AND verified = 1 AND trim(pon_id) <> ''
 )
 SELECT t.pon_id, count(*) AS calls, count(DISTINCT c.account) AS households
 FROM target t

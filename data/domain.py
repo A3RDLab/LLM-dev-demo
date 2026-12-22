@@ -45,7 +45,7 @@ def lookup_access(case_id: str) -> dict:
         return {"code": 403, "message": "身份未核验，请转人工补核"}
     row = snapshot().execute("SELECT a.* FROM calls c JOIN access a USING(account) WHERE c.case_id=?",
                              (case_id,)).fetchone()
-    if not row:
+    if not row or not (row["pon_id"] or "").strip():
         return {"code": 404, "message": "未找到接入映射，请转人工核对资源"}
     return dict(row)
 

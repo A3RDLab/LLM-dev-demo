@@ -37,6 +37,13 @@ async def stdio_session(case_id):
             yield session
 
 
+async def call_query(session, name, case_id):
+    reply = await session.call_tool(name, {"case_id": case_id})
+    if reply.isError:
+        raise RuntimeError(f"{name} 调用失败，{reply.content}")
+    return json.loads(reply.content[0].text)
+
+
 async def self_check(case_id):
     async with stdio_session(case_id) as session:
         names = [tool.name for tool in (await session.list_tools()).tools]
@@ -44,10 +51,7 @@ async def self_check(case_id):
         if set(names) != set(TOOLS):
             raise RuntimeError("服务端与实验 4 的工具清单不一致")
         for name in names:
-            reply = await session.call_tool(name, {"case_id": case_id})
-            if reply.isError:
-                raise RuntimeError(f"{name} 调用失败，{reply.content}")
-            value = json.loads(reply.content[0].text)
+            value = await call_query(session, name, case_id)
             function, _ = TOOLS[name]
             if value != function(case_id):
                 raise RuntimeError(f"{name} 与本地查询结果不一致")
@@ -63,7 +67,6 @@ async def online(args):
         return
     if not args.api_key:
         raise ValueError("请配置根目录 .env 的 API_KEY，或加 --offline 做 stdio 自测。")
-    model = ChatOpenAI(model=args.model, api_key=args.api_key, base_url=args.base_url, temperature=0)
     async with streamablehttp_client(args.mcp_url) as (read, write, _):
         async with ClientSession(read, write) as session:
             await session.initialize()
@@ -71,6 +74,13 @@ async def online(args):
             print("已加载远端工具", [tool.name for tool in tools])
             if {tool.name for tool in tools} != set(TOOLS):
                 raise RuntimeError("远端工具与本地家宽实验不一致，请检查 MCP 服务端。")
+            # 先用客户端指定的编号查验。两端不一致时，不把服务端工具描述交给模型。
+            remote = await call_query(session, "lookup_access", args.case)
+            if remote != access:
+                print(json.dumps({"code": 403, "message": "服务端未授权本次查询或接入信息不一致，请核对两端来话编号。"},
+                                 ensure_ascii=False))
+                return
+            model = ChatOpenAI(model=args.model, api_key=args.api_key, base_url=args.base_url, temperature=0)
             agent = build_prebuilt(model, tools)
             result = await agent.ainvoke(
                 {"messages": [HumanMessage(content=f"当前报障 {args.case}。{args.query}")]},

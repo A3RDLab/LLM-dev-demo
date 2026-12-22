@@ -6,10 +6,11 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from threading import Barrier
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from data.dataset import DATA, read_csv
+from data.dataset import DATA, build_database, read_csv
 from data.domain import decide, get_case, lookup_access, lookup_order, lookup_outage, reference_intake, snapshot
 from data.export import TABLES, case_packet, write_classroom, write_database, write_excel, write_handoff
 from structured_output_demo import Intake, validate
@@ -35,6 +36,17 @@ class DomainTests(unittest.TestCase):
             self.assertEqual(decide(case)["evidence"], {})
         with self.assertRaises(ValueError):
             get_case("SZ-999")
+
+    def test_blank_port_is_not_an_access_mapping(self):
+        sql = (DATA / "replay.sql").read_text(encoding="utf-8")
+        with closing(build_database()) as db, patch("data.domain.snapshot", return_value=db):
+            for port in (None, "", "   "):
+                with self.subTest(port=port):
+                    db.execute("UPDATE access SET pon_id=? WHERE account='H001'", (port,))
+                    for tool in (lookup_access, lookup_order, lookup_outage):
+                        self.assertEqual(tool("SZ-001")["code"], 404)
+                    self.assertEqual(decide("SZ-001")["action"], "MANUAL")
+                    self.assertIsNone(db.execute(sql).fetchone())
 
     def test_parallel_tools_use_independent_readonly_connections(self):
         gate = Barrier(3, timeout=10)

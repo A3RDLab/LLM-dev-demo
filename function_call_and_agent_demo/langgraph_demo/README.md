@@ -25,7 +25,7 @@ python structured_output_demo.py --case SZ-001 --offline --save
 python function_call_and_agent_demo/langgraph_demo/langgraph_agent_scaffold.py --case SZ-001 --use-intake --review ask --handoff
 ```
 
-在终端检查证据后输入 `approve` 或 `reject`。只有本轮通过且指定 `--handoff`，才会更新 Harness 的本地交接材料。交接包包含事后回访，取证和审批只能看到受理时点数据。驳回不会更新已有文件。整段操作不接入现网，也不会派单或发送消息。
+待审时，终端先展示受理时间和完整来话。对照原话、工具证据和 SOP 建议，检查模型起草的回复，再输入 `approve` 或 `reject`。离线演练的话术为空。只有本轮通过且指定 `--handoff`，才会更新 Harness 的本地交接材料。交接包包含事后回访，取证和审批只能看到受理时点数据。驳回不会更新已有文件。整段操作不接入现网，也不会派单或发送消息。
 
 ```mermaid
 flowchart LR
@@ -39,6 +39,7 @@ flowchart LR
 
 - 不加 `--review` 时，脚本展示待审信息后退出。检查点仅在当前进程内有效，每次启动都会重新取证。
 - `--review ask` 在当前进程用 `interrupt` 等待选择，再用 `Command(resume=...)` 恢复。也可用 `--review approve` 或 `--review reject` 演练固定分支。
+- 在 Python 中复用同一个图和 `thread_id` 时，传入新来话会重新核验。上一单的受理记录、证据、话术和审批结果不会带入本轮。可先通过 SZ-001，再传入未核验的 SZ-004，确认只得到转人工提示。
 - 不加 `--use-intake` 时使用参考受理记录。试将案例换成 `SZ-003`，思考抽取漏掉“有线正常”会如何影响分流。用 `SZ-004` 测试未核验来话，即使预设通过也应直接转人工。
 
 ## 切换到模型

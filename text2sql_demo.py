@@ -33,7 +33,7 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 
 QUESTION = "SZ-001 受理时，同一 PON 端口近 30 分钟有几次有效报障，涉及几户？"
 CONTEXT = """这是家宽教学数据。calls 为报障来话，access 是账号与端口的映射，按 account 关联。
-有效报障须 verified=1 且有接入映射。按 account 去重统计户数，用 pon_id 区分端口。
+有效报障须 verified=1 且能关联到接入映射，要求 trim(pon_id) <> ''。按 account 去重统计户数，用 pon_id 区分端口。
 以指定来话的 received_at 为统计时点，时间窗口包含两端。活动告警与在途维修单采用左闭右开区间，
 结束时间为空表示尚未结束。callbacks 是事后回访，不能作为受理时的证据。
 只有 public_stats 是公开统计（万户），按 scope 和 metric 区分口径。其他表均为合成样本。"""

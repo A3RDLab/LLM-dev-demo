@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 from langgraph.types import Command
 from openai.types.chat import ChatCompletionMessage
 
-from data.domain import DEFAULT_CASE, decide, reference_intake
+from data.domain import DEFAULT_CASE, decide, get_case, reference_intake
 from function_call_and_agent_demo.broadband_tools import TOOLS
 from function_call_and_agent_demo.langgraph_demo import langgraph_agent_scaffold as scaffold
 
@@ -84,6 +84,40 @@ class AgentTests(unittest.TestCase):
         )
         self.assertEqual(state["decision"]["action"], "FIELD_REVIEW")
         self.assertEqual(state["decision"]["evidence"]["intake"], intake)
+
+    def test_review_includes_full_transcript(self):
+        case = get_case(DEFAULT_CASE)
+        pending = build_graph().invoke(
+            {"case_id": DEFAULT_CASE}, {"configurable": {"thread_id": "review"}},
+        )
+        proposal = pending["__interrupt__"][0].value
+        self.assertEqual(proposal["received_at"], case["received_at"])
+        self.assertEqual(proposal["transcript"], case["transcript"])
+
+    def test_reused_thread_clears_old_evidence_and_approval(self):
+        model = scaffold.replay(DEFAULT_CASE)
+        model.responses.append(scaffold.AIMessage(content="上一单的待审话术"))
+        graph = build_graph(model)
+        config = {"configurable": {"thread_id": "same-seat"}}
+        graph.invoke({"case_id": DEFAULT_CASE, "intake": reference_intake(DEFAULT_CASE)}, config)
+        approved = graph.invoke(Command(resume="approve"), config)
+        self.assertEqual(approved["review"], "approve")
+        self.assertTrue(approved["draft"])
+
+        refused = graph.invoke({"case_id": "SZ-004"}, config)
+        self.assertNotIn("__interrupt__", refused)
+        self.assertEqual(refused["decision"], decide("SZ-004"))
+        for key in ("evidence", "draft", "review", "intake", "current_case"):
+            self.assertFalse(refused.get(key), key)
+
+    def test_reused_thread_does_not_reuse_intake(self):
+        graph = build_graph()
+        config = {"configurable": {"thread_id": "same-seat"}}
+        graph.invoke({"case_id": DEFAULT_CASE, "intake": reference_intake(DEFAULT_CASE)}, config)
+        graph.invoke(Command(resume="reject"), config)
+        pending = graph.invoke({"case_id": "SZ-002"}, config)
+        self.assertEqual(pending["decision"], decide("SZ-002"))
+        self.assertIsNone(pending.get("review"))
 
     def test_resume_does_not_repeat_assessment(self):
         graph = build_graph()

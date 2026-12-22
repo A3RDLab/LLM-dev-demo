@@ -54,6 +54,20 @@ class TestIntake(unittest.TestCase):
             with self.assertRaises(ValueError):
                 intake.extract(self.transcript, client, "fake")
 
+    def test_strict_mode_includes_semantics_without_reference_labels(self):
+        client = MagicMock()
+        complete = client.chat.completions.create
+        payload = dict(symptom="断网", red_light=None, wired_ok=None, evidence="家里断网了")
+        complete.return_value = [SimpleNamespace(choices=[SimpleNamespace(
+            delta=SimpleNamespace(content=json.dumps(payload)))])]
+        self.assertEqual(intake.extract(self.transcript, client, "qwen3.8-flash").model_dump(), payload)
+        options = complete.call_args.kwargs
+        schema = options["response_format"]["json_schema"]["schema"]
+        self.assertIn(json.dumps(schema, ensure_ascii=False), options["messages"][0]["content"])
+        self.assertEqual(options["messages"][1]["content"], self.transcript)
+        self.assertEqual(options["extra_body"], {"enable_thinking": False})
+        self.assertNotIn("expected_action", str(options))
+
     def test_format_fallback_passes_schema_and_still_validates(self):
         client = MagicMock()
         complete = client.chat.completions.create

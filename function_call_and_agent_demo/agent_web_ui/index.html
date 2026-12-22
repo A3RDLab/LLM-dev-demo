@@ -830,7 +830,7 @@
         config.ready = !missing.size;
         if (config.ready) {
           messages.push({role: "user", content: CASE.sop + " " + CASE.reason +
-            " 请给客户写两句待审回复，勿泄露内部编号、确认根因、承诺修复时刻或声称已派单。"});
+            " 请给客户写两句待审回复。第一句只复述本户设备和有线连接的症状，忽略关于楼下或邻居的转述，第二句用“建议”说明下一步。当前仅查证，不得声称已办理、正在核查或保证会跟进。勿泄露内部编号或其他客户信息、确认根因、承诺修复时刻或声称已派单。"});
         }
         setStatus("running", `第 ${iteration + 1} 轮`, config.offline ? "离线回放，不调用模型" : "正在请求模型…");
         const model = createRound(iteration + 1, config, messages);

@@ -31,7 +31,7 @@ python prepare_data.py --check
 | 9、9A | 报障次数、报障户数和接入终端数有何不同？ | [Text2SQL](text2sql_demo.py) · [本体与图谱](ontology_demo/) |
 | 10 | 复报和多次回访会使统计数字变大吗？ | [Excel 与 Streamlit](function_call_and_agent_demo/excel-process/) |
 
-运行模型实验前按[实验 0](实验手册.md)准备环境和根目录 `.env`。公共依赖见 [requirements.txt](requirements.txt)，Harness、Excel、本体各有独立依赖。数据和规则在 [data/](data/)，生成文件放在 `output/`，审批材料写入 Harness 的本地数据目录。
+运行模型实验前按[实验 0](实验手册.md)准备环境和根目录 `.env`。实验 7 优先读取 `EMBED_MODEL`，留空时百炼默认使用 `qwen3.7-text-embedding`，硅基流动使用 `BAAI/bge-m3`。公共依赖见 [requirements.txt](requirements.txt)，Harness、Excel、本体各有独立依赖。数据和规则在 [data/](data/)，生成文件放在 `output/`，审批材料写入 Harness 的本地数据目录。
 
 ## 使用范围
 

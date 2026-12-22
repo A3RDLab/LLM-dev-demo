@@ -1,5 +1,6 @@
 """python -m unittest discover -s tests -p test_knowledge.py  # 不调用外部服务"""
 
+import os
 import re
 import unittest
 from pathlib import Path
@@ -13,6 +14,25 @@ from wiki_kb_agent_demo.kb_agent import ENTRY_PAGE, KB_DIR, make_tool_handlers
 
 
 class KnowledgeTests(unittest.TestCase):
+    def test_embedding_model_follows_effective_endpoint(self):
+        silicon = "https://api.siliconflow.cn/v1"
+        bailian = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+        enterprise = "https://example.cn-beijing.maas.aliyuncs.com:443/v1"
+        for base, override, explicit, expected in [
+            ("", None, "", "BAAI/bge-m3"),
+            (bailian, None, "", "qwen3.7-text-embedding"),
+            (bailian, silicon, "", "BAAI/bge-m3"),
+            (silicon, enterprise, "", "qwen3.7-text-embedding"),
+            (silicon, enterprise, "custom-embedding", "custom-embedding"),
+            (silicon, "https://proxy.example/dashscope.aliyuncs.com", "", "BAAI/bge-m3"),
+        ]:
+            with self.subTest(base=base, override=override, explicit=explicit), patch.dict(
+                os.environ, API_BASE=base, EMBED_MODEL=explicit
+            ):
+                args = rag.parse_args(["--base_url", override] if override else [])
+                self.assertEqual(args.base_url, override or base or silicon)
+                self.assertEqual(args.embed_model, expected)
+
     def test_wiki_and_rag_share_the_same_sops(self):
         self.assertEqual(rag.KB_DIR, KB_DIR)
         tools = make_tool_handlers(KB_DIR)
@@ -44,14 +64,16 @@ class KnowledgeTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             cache = Path(tmp) / "output"
 
-            def index(text):
-                return rag.build_index(client, [text], ["SOP-02.md"], cache)
+            def index(text, model="embedding-v1"):
+                return rag.build_index(client, [text], ["SOP-02.md"], cache, model)
 
             np.testing.assert_allclose(index("原文"), [[0.6, 0.8]])
             index("原文")
             self.assertEqual(embed.call_count, 1)
             index("修订版")
             self.assertEqual(embed.call_count, 2)
-            with patch.object(rag, "EMBED_MODEL", rag.EMBED_MODEL + "-v2"):
-                index("修订版")
-                self.assertEqual(embed.call_count, 3)
+            vecs = index("修订版", "embedding-v2")
+            self.assertEqual(embed.call_count, 3)
+            self.assertEqual(embed.call_args.kwargs["model"], "embedding-v2")
+            rag.retrieve(client, "复报", vecs, ["修订版"], ["SOP-02.md"], 1, "embedding-v2")
+            self.assertEqual(embed.call_args.kwargs["model"], "embedding-v2")

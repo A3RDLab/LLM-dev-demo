@@ -106,18 +106,35 @@ def evidence_from(messages):
 class State(TypedDict, total=False):
     case_id: str
     intake: dict | None
+    current_case: dict
     access: dict
     evidence: dict
     decision: dict
     draft: str
-    review: str
+    review: str | None
     status: str
+
+
+def verify(state):
+    # 同一线程可能再次受理来话。新一轮只接收本次输入，清空旧证据和审批结果。
+    case_id = state["case_id"]
+    access = lookup_access(case_id)
+    current_case = {}
+    if "code" not in access:
+        current_case = get_case(case_id)
+        current_case["intake"] = state.get("intake")
+    return {
+        "access": access, "current_case": current_case, "intake": None,
+        "evidence": {}, "decision": {}, "draft": "", "review": None, "status": "",
+    }
 
 
 def human_review(state):
     # resume 会从本节点开头重新执行。取证和生成话术在上游，审批时不会重复调用。
     verdict = interrupt({
         "case_id": state["case_id"],
+        "received_at": state["current_case"]["received_at"],
+        "transcript": state["current_case"]["transcript"],
         "decision": state["decision"],
         "draft": state["draft"],
     })
@@ -147,13 +164,15 @@ def build_graph(model=None, query="请核对本次报障证据。", compare=Fals
 
     def assess_case(state):
         facts = state["evidence"]
-        decision = assess(state["case_id"], state.get("intake"), facts["lookup_access"],
+        decision = assess(state["case_id"], state["current_case"]["intake"], facts["lookup_access"],
                           facts["lookup_outage"], facts["lookup_order"])
         draft = ""
         if model is not None:
             draft = model.invoke([
-                SystemMessage(content="根据处理建议向客户写两句待审回复。不要透露内部编号和其他客户信息。"
-                                      "不要确认根因、承诺修复时间或声称已派单。"),
+                SystemMessage(content="你在人工审批前为家宽坐席写两句客户回复草稿。第一句只概括已知情况，"
+                                      "第二句以“建议”提出下一步。当前只完成查询，没有采取任何处置。"
+                                      "不得把建议写成已办理、正在处理或保证会实施的动作，不承诺加急、时限或回电。"
+                                      "不得披露内部编号和其他客户信息，也不要确认根因。"),
                 HumanMessage(content=decision["reason"]),
             ]).content
             if not isinstance(draft, str) or not draft.strip():
@@ -161,7 +180,7 @@ def build_graph(model=None, query="请核对本次报障证据。", compare=Fals
         return {"decision": decision, "draft": draft}
 
     graph = StateGraph(State)
-    graph.add_node("verify", lambda s: {"access": lookup_access(s["case_id"])})
+    graph.add_node("verify", verify)
     graph.add_node("manual", lambda s: {"decision": manual(s["access"]), "status": "转人工核验，停止自动处理"})
     graph.add_node("collect", collect)
     graph.add_node("assess", assess_case)
@@ -189,8 +208,12 @@ def run(args):
         if previous.is_file():
             print("已有上轮交接文件。本次审批通过后才会更新，未更新时请勿作为本轮材料。")
     if "__interrupt__" in state:
-        print("[待审] 请核对证据、建议和话术。空话术表示未启用模型。")
-        print(json.dumps(state["__interrupt__"][0].value, ensure_ascii=False, indent=2))
+        proposal = state["__interrupt__"][0].value
+        print(f"[待审] {proposal['case_id']}　受理时间 {proposal['received_at']}")
+        print(proposal["transcript"])
+        print("请核对来话、证据、建议和话术。空话术表示未启用模型。")
+        print(json.dumps({"decision": proposal["decision"], "draft": proposal["draft"]},
+                         ensure_ascii=False, indent=2))
         if args.review is None:
             print("本次演练暂停。重跑时加 --review approve 或 --review reject 模拟恢复。")
             return

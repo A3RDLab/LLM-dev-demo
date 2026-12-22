@@ -12,12 +12,16 @@ python function_call_and_agent_demo/langgraph_demo/langgraph_agent_scaffold.py -
 
 确认本次输出包含“已写入”。交接包保存在本子项目的 `data/telecom/SZ-001.json`，旁边有整套 SOP，回访依据为 `SOP-06.md`。审批被驳回、未完成或转人工核验时，不能把旧文件当成本次新材料。只有核验通过的课堂模拟数据可用于本实验。
 
+脚本在安装技能或调用模型前核对编号、核验与审批结果，并检查受理记录、分流依据、取证结果和回访记录。没有回访时 `callbacks` 为 `[]`。缺少该字段表示资料不全，需重新从实验 5 导出。
+
 ## 2. 在独立环境离线观察
 
 ```bash
 python -m venv .venv-harness
 source .venv-harness/bin/activate
 python -m pip install -r function_call_and_agent_demo/agent_harness_demo/requirements.txt
+# 先在内存里验证完整包、缺字段、驳回和编号错误，无需已有交接文件
+python function_call_and_agent_demo/agent_harness_demo/test_handoff.py
 python function_call_and_agent_demo/agent_harness_demo/agent_harness_demo.py --offline
 ```
 

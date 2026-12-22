@@ -18,7 +18,9 @@ python mini_rag_demo.py --offline --query "同一 PON 端口疑似共障，能�
 
 ## 让两个模型调用流程回答同一个问题
 
-按[实验手册](../实验手册.md)在根目录 `.env` 中设置 `API_KEY`、`API_BASE`、`MODEL`。Wiki 需要支持工具调用的对话模型。向量检索还需要在同一端点可用的 `EMBED_MODEL`。两个脚本都接受 `--model`、`--base_url`、`--api_key` 参数覆盖配置。
+按[实验手册](../实验手册.md)在根目录 `.env` 中设置 `API_KEY`、`API_BASE`、`MODEL`。Wiki 需要支持工具调用的对话模型。两个脚本都接受 `--model`、`--base_url`、`--api_key` 参数覆盖配置。
+
+Mini RAG 还需要同一端点可用的向量模型。显式设置的 `EMBED_MODEL` 优先。留空时，脚本根据 `--base_url` 或 `API_BASE` 的主机名选用默认值。百炼的 `dashscope.aliyuncs.com` 和 `*.maas.aliyuncs.com` 等端点使用 `qwen3.7-text-embedding`，硅基流动使用 `BAAI/bge-m3`。切换平台时请核对向量模型白名单，`--model` 只覆盖对话模型。
 
 ```bash
 question='SZ-001 已核验并定位到 PON 端口。受理时该端口有活动告警，近 30 分钟有 4 次有效报障，含本户共 3 户。本户已有在途单，先催办还是关联告警？请给出依据。'

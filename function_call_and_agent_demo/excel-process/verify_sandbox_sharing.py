@@ -17,6 +17,7 @@ import pandas as pd
 sheets = pd.read_excel("{sandbox_file}", sheet_name=["calls", "access"])
 calls = sheets["calls"]
 valid = calls[calls.verified == 1].merge(sheets["access"], on="account")
+valid = valid.loc[valid["pon_id"].astype("string").str.strip().ne("").fillna(False)]
 print("valid_calls", len(valid), "households", valid.account.nunique())
 """
     result = run_code("python", code, ["pandas", "openpyxl"])

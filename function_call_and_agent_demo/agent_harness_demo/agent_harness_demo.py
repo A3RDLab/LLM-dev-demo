@@ -68,10 +68,43 @@ DEFAULT_TASK = (
     "请完成家宽报障 {case_id} 的内部交接。若技能清单中没有 broadband-handoff，"
     "调用 install_skill 安装 skill_submissions/broadband-handoff。"
     "用 read_file 阅读 skills/broadband-handoff/SKILL.md，再按指引读取 "
-    "data/telecom/{case_id}.json、回访核对表和 SOP-06。"
+    "data/telecom/{case_id}.json、skills/broadband-handoff/references/callback.md 和 data/telecom/SOP-06.md。"
     "分开写受理时证据、分流依据、事后回访变化和下班次待核对项。"
     "只在对话中输出，不执行 Python，不改文件，不联系客户。"
 )
+
+
+def validate_handoff(packet, case_id):
+    """先检查交接所需的证据。空列表表示查过但无记录，缺字段表示资料不全。"""
+    def require(record, **fields):
+        if not isinstance(record, dict):
+            raise ValueError("交接包结构无效，请重新导出。")
+        for name, kind in fields.items():
+            value = record.get(name)
+            if type(value) is not kind or (kind is str and not value.strip()):
+                raise ValueError(f"交接包缺少有效的 {name}，请重新导出。")
+
+    require(packet, case=dict, review=str, decision=dict, sop_text=str, callbacks=list)
+    case, decision = packet["case"], packet["decision"]
+    require(case, case_id=str, received_at=str, transcript=str, verified=int)
+    require(decision, action=str, sop=str, reason=str, evidence=dict)
+    if (packet["review"] != "approve" or case["case_id"] != case_id
+            or case["verified"] != 1 or decision["action"] == "MANUAL"):
+        raise ValueError("交接包未通过审核、核验或编号不符，停止交接。")
+
+    evidence = decision["evidence"]
+    require(evidence, access=dict, outage=dict, open_orders=list, intake=dict)
+    require(evidence["access"], pon_id=str, account=str)
+    require(evidence["intake"], case_id=str, symptom=str, evidence=str)
+    if evidence["intake"]["case_id"] != case_id:
+        raise ValueError("受理记录与交接包编号不符，停止交接。")
+    require(evidence["outage"], calls=int, households=int, active_alarms=list)
+    for alarm in evidence["outage"]["active_alarms"]:
+        require(alarm, alarm_id=str, alarm_type=str, raised_at=str)
+    for order in evidence["open_orders"]:
+        require(order, order_id=str, opened_at=str, team=str)
+    for callback in packet["callbacks"]:
+        require(callback, contacted_at=str, outcome=str, note=str)
 
 
 def read_handoff(case_id):
@@ -88,9 +121,7 @@ def read_handoff(case_id):
             f"--case {case_id} --review approve --handoff"
         )
     packet = json.loads(path.read_text(encoding="utf-8"))
-    if (packet.get("review") != "approve" or packet.get("case", {}).get("case_id") != case_id
-            or packet.get("decision", {}).get("action") == "MANUAL"):
-        raise ValueError("交接包未通过审核或编号不符，停止交接。")
+    validate_handoff(packet, case_id)
     return packet
 
 
